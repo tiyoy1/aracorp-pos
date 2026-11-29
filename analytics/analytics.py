@@ -3,20 +3,23 @@ from sqlalchemy import create_engine, text
 import pandas as pd
 from functools import wraps
 from dotenv import load_dotenv
+import hmac
 import os
 
-API_KEY = os.getenv('ANALYTICS_API_KEY')
+load_dotenv()
+
+API_KEY = os.getenv("ANALYTICS_API_KEY")
+if not API_KEY:
+    raise RuntimeError("ANALYTICS_API_KEY is not set; refusing to start")
 
 def require_api_key(f):
     @wraps(f)
     def decorated(*args, **kwargs):
-        provided_key = request.headers.get('X-API-Key')
-        if not provided_key or provided_key != API_KEY:
+        provided_key = request.headers.get('X-API-Key', '')
+        if not hmac.compare_digest(provided_key, API_KEY):
             abort(401, description="Unauthorized: invalid or missing API key")
         return f(*args, **kwargs)
     return decorated
-
-load_dotenv()
 
 app = Flask(__name__)
 
@@ -41,9 +44,9 @@ def sales_summary():
         })
     
     return jsonify({
-        'total_revenue': int(df['total_price'].sum()),
+        'total_revenue': round(float(df['total_price'].sum()), 2),
         'total_transactions': len(df),
-        'average_transaction': int(df['total_price'].mean()),
+        'average_transaction': round(float(df['total_price'].mean()), 2),
     })
 
 #This is for best selling products
@@ -88,7 +91,7 @@ def daily_revenue():
         return jsonify([])
     
     df['date'] = df['date'].astype(str)
-    df['revenue'] = df['revenue'].astype(int)
+    df['revenue'] = df['revenue'].astype(float).round(2)
 
     return jsonify(df.to_dict(orient='records'))
 
@@ -124,7 +127,7 @@ def today_summary():
 
     return jsonify({
         'total_transactions': int(df['total_transactions'][0]),
-        'revenue': int(df['revenue'][0]),
+        'revenue': round(float(df['revenue'][0]), 2),
     })
 
 # ── 6. Revenue Line Chart (last 14 days) ──────────
@@ -146,7 +149,7 @@ def revenue_chart():
         return jsonify({'dates': [], 'values': []})
 
     df['date'] = df['date'].astype(str)
-    df['revenue'] = df['revenue'].astype(int)
+    df['revenue'] = df['revenue'].astype(float).round(2)
 
     return jsonify({
         'dates': df['date'].tolist(),
@@ -173,7 +176,7 @@ def category_chart():
 
     return jsonify({
         'labels': df['category'].tolist(),
-        'values': df['revenue'].astype(int).tolist()
+        'values': df['revenue'].astype(float).round(2).tolist()
     })
 
 # ── 8. Hourly Sales Bar Chart ─────────────────────
@@ -201,7 +204,7 @@ def hourly_chart():
     return jsonify({
         'hours': [f"{int(h):02d}:00" for h in df['hour'].tolist()],
         'transactions': df['transactions'].astype(int).tolist(),
-        'revenue': df['revenue'].astype(int).tolist()
+        'revenue': df['revenue'].astype(float).round(2).tolist()
     })
 
 # ── 9. Profit Summary ─────────────────────────────
@@ -230,9 +233,9 @@ def profit_summary():
     margin = (gross_profit / revenue * 100) if revenue > 0 else 0
 
     return jsonify({
-        'revenue': int(revenue),
-        'cogs': int(cogs),
-        'gross_profit': int(gross_profit),
+        'revenue': round(float(revenue), 2),
+        'cogs': round(float(cogs), 2),
+        'gross_profit': round(float(gross_profit), 2),
         'margin_percent': round(margin, 1)
     })
 
@@ -259,7 +262,7 @@ def profit_today():
     margin = (gross_profit / revenue * 100) if revenue > 0 else 0
 
     return jsonify({
-        'gross_profit': int(gross_profit),
+        'gross_profit': round(float(gross_profit), 2),
         'margin_percent': round(margin, 1)
     })
 
@@ -284,8 +287,8 @@ def profit_trend():
         return jsonify({'dates': [], 'profit': [], 'revenue': []})
 
     df['date'] = df['date'].astype(str)
-    df['revenue'] = df['revenue'].fillna(0).astype(int)
-    df['cogs'] = df['cogs'].fillna(0).astype(int)
+    df['revenue'] = df['revenue'].fillna(0).astype(float).round(2)
+    df['cogs'] = df['cogs'].fillna(0).astype(float).round(2)
     df['profit'] = df['revenue'] - df['cogs']
 
     return jsonify({
@@ -314,8 +317,8 @@ def profit_by_product():
     if df.empty:
         return jsonify([])
 
-    df['revenue'] = df['revenue'].fillna(0).astype(int)
-    df['cogs'] = df['cogs'].fillna(0).astype(int)
+    df['revenue'] = df['revenue'].fillna(0).astype(float).round(2)
+    df['cogs'] = df['cogs'].fillna(0).astype(float).round(2)
     df['gross_profit'] = df['revenue'] - df['cogs']
     df['margin_percent'] = df.apply(
         lambda r: round((r['gross_profit'] / r['revenue'] * 100), 1) if r['revenue'] > 0 else 0,
@@ -325,4 +328,5 @@ def profit_by_product():
     return jsonify(df.to_dict(orient='records'))
 
 if __name__ == '__main__':
-    app.run(port=5001, debug=True)
+    # Dev only. Production: gunicorn -w 2 -b 0.0.0.0:5001 analytics:app
+    app.run(port=5001, debug=os.getenv('FLASK_DEBUG') == '1')

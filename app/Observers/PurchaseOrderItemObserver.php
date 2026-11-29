@@ -6,9 +6,23 @@ use App\Models\PurchaseOrderItem;
 
 class PurchaseOrderItemObserver
 {
-    public function creating(PurchaseOrderItem $item): void
+    public function saving(PurchaseOrderItem $item): void
     {
+        $this->guardReceived($item);
         $item->subtotal = $item->quantity * $item->cost_price;
+    }
+
+    public function deleting(PurchaseOrderItem $item): void
+    {
+        $this->guardReceived($item);
+    }
+
+    // Stock was already added for a received PO; editing its lines would desync stock
+    private function guardReceived(PurchaseOrderItem $item): void
+    {
+        if ($item->purchaseOrder?->status === 'received') {
+            throw new \RuntimeException('Items of a received purchase order cannot be changed.');
+        }
     }
 
     public function created(PurchaseOrderItem $item): void
@@ -30,7 +44,7 @@ class PurchaseOrderItemObserver
     {
         $po = $item->purchaseOrder;
         $po->update([
-            'total_cost' => $po->items->sum('subtotal'),
+            'total_cost' => $po->items()->sum('subtotal'),
         ]);
     }
 }

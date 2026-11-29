@@ -2,85 +2,69 @@
 
 namespace App\Observers;
 
+use App\Models\Product;
 use App\Models\StockMovement;
 
 class StockMovementObserver
 {
-    /**
-     * Handle the StockMovement "created" event.
-     */
     public function created(StockMovement $stockMovement): void
     {
-        $product = $stockMovement->product;
-
-        if ($stockMovement->type === 'in') {
-            $product->increment('stock', $stockMovement->quantity);
-
-            return;
-        }
-
-        if ($product->stock < $stockMovement->quantity) {
-            throw new \Exception("Insufficient stock for product : {$product->name}");
-        }
-
-        $product->decrement('stock', $stockMovement->quantity);
-    }
-
-    /**
-     * Handle the StockMovement "updated" event.
-     */
-    public function updated(StockMovement $stockMovement): void
-    {
-        //
+        $this->adjust($stockMovement->product_id, $this->signed($stockMovement->type, $stockMovement->quantity));
     }
 
     public function updating(StockMovement $stockMovement): void
     {
-        $product = $stockMovement->product;
+        $old = $this->signed($stockMovement->getOriginal('type'), $stockMovement->getOriginal('quantity'));
+        $new = $this->signed($stockMovement->type, $stockMovement->quantity);
+        $oldProductId = $stockMovement->getOriginal('product_id');
 
-        $oldQuantity = $stockMovement->getOriginal('quantity');
-        $oldType = $stockMovement->getOriginal('type');
+        if ($oldProductId != $stockMovement->product_id) {
+            $this->adjust($stockMovement->product_id, $new);
+            $this->adjust($oldProductId, -$old, allowNegative: true);
 
-        if ($oldType == 'out') {
-            $product->increment('stock', $oldQuantity);
-        } else {
-            $product->decrement('stock', $oldQuantity);
+            return;
         }
 
-        if ($stockMovement->type == 'in') {
-            $product->increment('stock', $stockMovement->quantity);
-        } else {
-            $product->decrement('stock', $stockMovement->quantity);
-        }
+        $this->adjust($stockMovement->product_id, $new - $old);
     }
 
-    /**
-     * Handle the StockMovement "deleted" event.
-     */
     public function deleted(StockMovement $stockMovement): void
     {
-        $product = $stockMovement->product;
+        // Reversal of a recorded movement: never blocked
+        $this->adjust($stockMovement->product_id, -$this->signed($stockMovement->type, $stockMovement->quantity), allowNegative: true);
+    }
 
-        if ($stockMovement->type == 'in') {
-            $product->decrement('stock', $stockMovement->quantity);
-        } else {
-            $product->increment('stock', $stockMovement->quantity);
+    private function signed(?string $type, ?int $quantity): int
+    {
+        return $type === 'in' ? (int) $quantity : -(int) $quantity;
+    }
+
+    /**
+     * The only place products.stock changes. The decrement is a single
+     * conditional UPDATE, so two concurrent sales can't both pass the check.
+     */
+    private function adjust(int $productId, int $delta, bool $allowNegative = false): void
+    {
+        if ($delta === 0) {
+            return;
         }
-    }
 
-    /**
-     * Handle the StockMovement "restored" event.
-     */
-    public function restored(StockMovement $stockMovement): void
-    {
-        //
-    }
+        $query = Product::whereKey($productId);
 
-    /**
-     * Handle the StockMovement "force deleted" event.
-     */
-    public function forceDeleted(StockMovement $stockMovement): void
-    {
-        //
+        if ($delta > 0) {
+            $query->increment('stock', $delta);
+
+            return;
+        }
+
+        if (! $allowNegative) {
+            $query->where('stock', '>=', -$delta);
+        }
+
+        if ($query->decrement('stock', -$delta) === 0 && ! $allowNegative) {
+            $name = Product::whereKey($productId)->value('name') ?? 'unknown';
+
+            throw new \RuntimeException("Insufficient stock for product : {$name}");
+        }
     }
 }

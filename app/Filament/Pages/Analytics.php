@@ -6,6 +6,7 @@ use Filament\Pages\Page;
 use Illuminate\Support\Facades\Http;
 use Filament\Support\Icons\Heroicon;
 use BackedEnum;
+use Illuminate\Support\Facades\Auth;
 
 
 class Analytics extends Page
@@ -27,6 +28,11 @@ class Analytics extends Page
 
     // Python analytics base URL
     protected string $analyticsUrl = 'http://localhost:5001';
+
+    public static function canAccess(): bool
+    {
+        return Auth::user()?->hasAnyRole(['owner', 'manager']) ?? false;
+    }
 
     public function mount(): void
     {

@@ -27,12 +27,19 @@ class TransactionItemObserver
         $product = $transactionItem->product;
 
         if ($product->stock < $transactionItem->quantity) {
-            throw new \Exception("Insufficient stock for product : {$product->name}");
+            throw new \RuntimeException("Insufficient stock for product : {$product->name}");
         }
 
         $transactionItem->price = $product->price;
         $transactionItem->cost_price = $product->cost_price;
         $transactionItem->subtotal = $transactionItem->price * $transactionItem->quantity;
+    }
+
+    public function updating(TransactionItem $transactionItem): void
+    {
+        if ($transactionItem->isDirty('quantity')) {
+            $transactionItem->subtotal = $transactionItem->price * $transactionItem->quantity;
+        }
     }
 
     /**
@@ -57,10 +64,15 @@ class TransactionItemObserver
     /**
      * Handle the TransactionItem "deleted" event.
      */
+    public function deleting(TransactionItem $transactionItem): void
+    {
+        // Must run before the row is gone: the FK cascade would otherwise remove the
+        // movements silently. Delete per model so StockMovementObserver restores stock.
+        $transactionItem->stockMovements()->get()->each->delete();
+    }
+
     public function deleted(TransactionItem $transactionItem): void
     {
-        // Delete all stock movements tied to this item (sale + any returns)
-        $transactionItem->stockMovements()->delete();
         $this->updateTransactionTotal($transactionItem);
     }
 
@@ -84,7 +96,7 @@ class TransactionItemObserver
     {
         $transaction = $transactionItem->transaction;
         $transaction->update([
-            'total_price' => $transaction->transactionItems->sum('subtotal'),
+            'total_price' => $transaction->transactionItems()->sum('subtotal'),
         ]);
     }
 }

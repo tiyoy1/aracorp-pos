@@ -33,6 +33,8 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->brandName('AracorpPOS')
             ->spa()
+            // Wrap create/save/delete in a DB transaction so an observer exception rolls back everything
+            ->databaseTransactions()
             ->homeUrl('/admin/dashboard')
             // ->defaultThemeMode(Filament\Support\Enums\ThemeMode::Light)
             ->darkMode(false)

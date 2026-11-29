@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Filament\Support\Icons\Heroicon;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 class Cashier extends Page
 {
@@ -108,7 +109,7 @@ class Cashier extends Page
     }
 
     // Calculate total
-    public function getTotal(): int
+    public function getTotal(): float
     {
         return collect($this->cart)->sum('subtotal');
     }
@@ -148,7 +149,8 @@ class Cashier extends Page
                 }
             }
 
-            $invoice = 'INV-' . now()->format('Ymd-His');
+            // Random suffix: same-second checkouts used to collide (unique index enforces it)
+            $invoice = 'INV-'.now()->format('Ymd-His').'-'.Str::upper(Str::random(4));
 
             $transaction = Transaction::create([
                 'invoice_number' => $invoice,

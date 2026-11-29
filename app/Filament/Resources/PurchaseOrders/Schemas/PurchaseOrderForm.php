@@ -24,6 +24,7 @@ class PurchaseOrderForm
                 TextInput::make('invoice_number')
                     ->label('PO Number')
                     ->required()
+                    ->unique(ignoreRecord: true)
                     ->default(fn() => 'PO-' . now()->format('YmdHis'))
                     ->maxLength(255),
 
@@ -34,10 +35,12 @@ class PurchaseOrderForm
                     ])
                     ->default('draft')
                     ->required()
+                    ->disabled(fn ($record) => $record?->status === 'received')
                     ->helperText('Changing to "Received" will automatically add stock and update product cost.'),
 
                 Repeater::make('items')
                     ->relationship('items')
+                    ->disabled(fn ($record) => $record?->status === 'received')
                     ->label('Purchase Items')
                     ->schema([
                         Select::make('product_id')
