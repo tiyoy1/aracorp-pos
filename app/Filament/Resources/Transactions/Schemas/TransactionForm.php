@@ -14,7 +14,7 @@ class TransactionForm
                 TextInput::make('total_price')
                     ->numeric()
                     ->nullable()
-                    ->prefix('$'),
+                    ->prefix('Rp'),
                 TextInput::make('invoice_number')
                     ->required()
                     ->unique(ignoreRecord: true),

@@ -36,11 +36,16 @@ class CashierCheckoutTest extends TestCase
         Livewire::test(Cashier::class)
             ->call('addToCart', $product->id)
             ->call('addToCart', $product->id)
+            ->set('amountPaid', '20')
             ->call('confirmOrder')
-            ->assertSet('cart', []);
+            ->assertSet('cart', [])
+            ->assertSet('receipt.change', 5.0)
+            ->assertDispatched('open-modal', id: 'receipt');
 
         $transaction = Transaction::sole();
         $this->assertEquals(15.00, (float) $transaction->total_price);
+        $this->assertSame('cash', $transaction->payment_method);
+        $this->assertEquals(20.00, (float) $transaction->amount_paid);
         $this->assertSame($this->cashier->id, $transaction->cashier_id);
         $this->assertMatchesRegularExpression('/^INV-\d{8}-\d{6}-[A-Z0-9]{4}$/', $transaction->invoice_number);
         $this->assertSame(3, $product->refresh()->stock);
@@ -57,10 +62,87 @@ class CashierCheckoutTest extends TestCase
 
         $product->update(['stock' => 1]); // another till sold one in the meantime
 
-        $page->call('confirmOrder');
+        $page->set('amountPaid', '20')->call('confirmOrder');
 
         $this->assertSame(0, Transaction::count());
         $this->assertSame(1, $product->refresh()->stock);
+    }
+
+    public function test_double_confirm_creates_one_sale(): void
+    {
+        $product = Product::create(['name' => 'Teh', 'price' => '7.50', 'stock' => 5]);
+
+        Livewire::test(Cashier::class)
+            ->call('addToCart', $product->id)
+            ->set('amountPaid', '10')
+            ->call('confirmOrder')
+            ->set('amountPaid', '10')
+            ->call('confirmOrder');
+
+        $this->assertSame(1, Transaction::count());
+        $this->assertSame(4, $product->refresh()->stock);
+    }
+
+    public function test_cash_below_total_is_rejected(): void
+    {
+        $product = Product::create(['name' => 'Teh', 'price' => '7.50', 'stock' => 5]);
+
+        Livewire::test(Cashier::class)
+            ->call('addToCart', $product->id)
+            ->set('amountPaid', '5')
+            ->call('confirmOrder')
+            ->assertNotDispatched('open-modal');
+
+        $this->assertSame(0, Transaction::count());
+        $this->assertSame(5, $product->refresh()->stock);
+    }
+
+    public function test_non_cash_payment_records_exact_amount(): void
+    {
+        $product = Product::create(['name' => 'Teh', 'price' => '7.50', 'stock' => 5]);
+
+        Livewire::test(Cashier::class)
+            ->call('addToCart', $product->id)
+            ->set('paymentMethod', 'qris')
+            ->call('confirmOrder');
+
+        $transaction = Transaction::sole();
+        $this->assertSame('qris', $transaction->payment_method);
+        $this->assertEquals(7.50, (float) $transaction->amount_paid);
+    }
+
+    public function test_enter_adds_product_by_scanned_sku_and_clears_search(): void
+    {
+        Product::create(['name' => 'Teh Botol', 'price' => '5', 'stock' => 5]);
+        $scanned = Product::create(['name' => 'Kopi', 'sku' => '8991234567890', 'price' => '9', 'stock' => 5]);
+
+        Livewire::test(Cashier::class)
+            ->set('search', '8991234567890')
+            ->call('addFirstMatch')
+            ->assertSet('search', '')
+            ->assertSet("cart.{$scanned->id}.quantity", 1);
+    }
+
+    public function test_typed_quantity_is_capped_at_stock(): void
+    {
+        $product = Product::create(['name' => 'Teh', 'price' => '2', 'stock' => 3]);
+
+        Livewire::test(Cashier::class)
+            ->call('addToCart', $product->id)
+            ->call('setQty', $product->id, 10)
+            ->assertSet("cart.{$product->id}.quantity", 3)
+            ->assertSet("cart.{$product->id}.subtotal", 6.0)
+            ->call('setQty', $product->id, 0)
+            ->assertSet('cart', []);
+    }
+
+    public function test_quick_amounts_round_up_to_common_notes(): void
+    {
+        $product = Product::create(['name' => 'Nasi', 'price' => '37500', 'stock' => 5]);
+
+        $page = Livewire::test(Cashier::class)->call('addToCart', $product->id);
+
+        $this->assertSame([37500.0, 40000.0, 50000.0, 100000.0], $page->instance()->getQuickAmounts());
     }
 
     public function test_users_without_a_role_cannot_access_the_panel(): void
