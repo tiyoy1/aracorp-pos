@@ -24,6 +24,8 @@ class PurchaseOrderResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Inventory';
+
     protected static ?string $recordTitleAttribute = 'invoice_number';
 
     public static function canAccess(): bool

@@ -52,6 +52,62 @@ class CashierCheckoutTest extends TestCase
         $this->assertDatabaseHas('stock_movements', ['product_id' => $product->id, 'user_id' => $this->cashier->id]);
     }
 
+    public function test_category_filters_products_and_combines_with_search(): void
+    {
+        Product::create(['name' => 'Teh', 'category' => 'Drinks', 'price' => 5, 'stock' => 5]);
+        Product::create(['name' => 'Tahu', 'category' => 'Food', 'price' => 5, 'stock' => 5]);
+        Product::create(['name' => 'Kopi', 'category' => 'Drinks', 'price' => 5, 'stock' => 5]);
+
+        $page = Livewire::test(Cashier::class)->call('setCategory', 'Drinks');
+        $this->assertSame(['Kopi', 'Teh'], $page->instance()->getProducts()->pluck('name')->all());
+
+        $page->set('search', 'Te');
+        $this->assertSame(['Teh'], $page->instance()->getProducts()->pluck('name')->all());
+
+        $page->set('search', 'Tahu'); // Food product, filtered out by the category
+        $this->assertSame([], $page->instance()->getProducts()->pluck('name')->all());
+    }
+
+    public function test_invalid_category_resets_filter(): void
+    {
+        Product::create(['name' => 'Teh', 'category' => 'Drinks', 'price' => 5, 'stock' => 5]);
+
+        Livewire::test(Cashier::class)
+            ->call('setCategory', 'Drinks')
+            ->assertSet('category', 'Drinks')
+            ->call('setCategory', 'Nonexistent')
+            ->assertSet('category', null)
+            ->call('setCategory', 'Drinks')
+            ->call('setCategory', '')
+            ->assertSet('category', null)
+            ->call('setCategory', 'Drinks')
+            ->call('setCategory', null)
+            ->assertSet('category', null);
+    }
+
+    public function test_category_resets_when_it_has_nothing_left_in_stock(): void
+    {
+        $drink = Product::create(['name' => 'Teh', 'category' => 'Drinks', 'price' => 5, 'stock' => 5]);
+        Product::create(['name' => 'Tahu', 'category' => 'Food', 'price' => 5, 'stock' => 5]);
+
+        $page = Livewire::test(Cashier::class)->call('setCategory', 'Drinks')->assertSet('category', 'Drinks');
+
+        $drink->update(['stock' => 0]);
+
+        $page->set('search', '')->assertSet('category', null);
+    }
+
+    public function test_categories_are_sorted_and_exclude_out_of_stock(): void
+    {
+        Product::create(['name' => 'A', 'category' => 'Snacks', 'price' => 5, 'stock' => 1]);
+        Product::create(['name' => 'B', 'category' => 'Drinks', 'price' => 5, 'stock' => 1]);
+        Product::create(['name' => 'C', 'category' => 'Drinks', 'price' => 5, 'stock' => 2]);
+        Product::create(['name' => 'D', 'category' => 'Gone', 'price' => 5, 'stock' => 0]);
+        Product::create(['name' => 'E', 'price' => 5, 'stock' => 3]);
+
+        $this->assertSame(['Drinks', 'Snacks'], Livewire::test(Cashier::class)->instance()->getCategories());
+    }
+
     public function test_checkout_rejects_cart_when_stock_ran_out_meanwhile(): void
     {
         $product = Product::create(['name' => 'Teh', 'price' => '7.50', 'stock' => 2]);
