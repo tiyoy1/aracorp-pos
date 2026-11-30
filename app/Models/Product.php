@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Product extends Model
 {
-    protected $fillable = ['name', 'category', 'price', 'cost_price', 'stock'];
+    protected $fillable = ['name', 'sku', 'category', 'price', 'cost_price', 'stock'];
 
     public function stockMovement(): HasMany
     {

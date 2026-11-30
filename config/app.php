@@ -67,6 +67,10 @@ return [
 
     'timezone' => 'UTC',
 
+    // Timestamps are stored in UTC (above); this is only how they're shown in the
+    // panel and on receipts, e.g. Asia/Jakarta.
+    'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'UTC'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Transactions\Schemas;
 
+use App\Filament\Pages\Cashier;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Schema;
@@ -22,6 +23,23 @@ class TransactionInfolist
                 TextEntry::make('total_price')
                     ->label('Total')
                     ->money('IDR'),
+
+                TextEntry::make('payment_method')
+                    ->label('Payment')
+                    ->formatStateUsing(fn (?string $state) => Cashier::PAYMENT_METHODS[$state] ?? $state)
+                    ->badge()
+                    ->placeholder('—'),
+
+                TextEntry::make('amount_paid')
+                    ->label('Paid')
+                    ->money('IDR')
+                    ->placeholder('—'),
+
+                TextEntry::make('change')
+                    ->label('Change')
+                    ->state(fn ($record) => $record->amount_paid === null ? null : $record->amount_paid - $record->total_price)
+                    ->money('IDR')
+                    ->placeholder('—'),
 
                 TextEntry::make('created_at')
                     ->label('Date')

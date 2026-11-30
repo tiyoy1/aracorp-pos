@@ -9,6 +9,7 @@ use App\Models\User;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Support\Facades\FilamentTimezone;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -17,6 +18,8 @@ use Illuminate\Support\Str;
 
 class Cashier extends Page
 {
+    public const PAYMENT_METHODS = ['cash' => 'Cash', 'qris' => 'QRIS', 'card' => 'Card'];
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedComputerDesktop;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Operations';
@@ -27,13 +30,20 @@ class Cashier extends Page
 
     protected static ?string $navigationLabel = 'Cashier';
 
-    protected static ?string $title = '🛒 Cashier';
+    protected static ?string $title = 'Cashier';
 
-    // Search state
     public string $search = '';
 
-    // Cart state — keyed by product_id
+    // Keyed by product_id
     public array $cart = [];
+
+    public string $paymentMethod = 'cash';
+
+    // String so an empty input doesn't fail Livewire's type cast
+    public string $amountPaid = '';
+
+    // Last completed sale, shown in the receipt modal
+    public ?array $receipt = null;
 
     public static function canAccess(): bool
     {
@@ -43,102 +53,172 @@ class Cashier extends Page
         return $user?->hasAnyRole(['owner', 'manager', 'cashier']) ?? false;
     }
 
-    // Get filtered products
     public function getProducts(): Collection
     {
+        $term = trim($this->search);
+
         return Product::query()
             ->where('stock', '>', 0)
-            ->when($this->search, fn ($q) => $q->where('name', 'like', "%{$this->search}%")
-            )
+            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('name', 'like', "%{$term}%")
+                ->orWhere('sku', $term)))
             ->orderBy('name')
             ->get();
     }
 
-    // Add product to cart
-    public function addToCart(int $productId): void
+    // Enter in the search box. A barcode scanner types the code then presses Enter.
+    public function addFirstMatch(?string $typed = null): void
     {
-        $product = Product::findOrFail($productId);
+        $term = trim($typed ?? $this->search);
+        $this->search = $term; // so getProducts() below filters on what was actually typed
+        if ($term === '') {
+            return;
+        }
 
-        // Check against actual stock
-        $currentQty = $this->cart[$productId]['quantity'] ?? 0;
+        $product = Product::where('sku', $term)->first();
+        if (! $product) {
+            $matches = $this->getProducts();
+            $product = $matches->count() === 1 ? $matches->first() : null;
+        }
 
-        if ($currentQty >= $product->stock) {
-            Notification::make()
-                ->title("Stok {$product->name} tidak cukup!")
-                ->danger()
-                ->send();
+        if (! $product) {
+            // Keep the term so the grid shows what it matched; the cashier can tap one
+            Notification::make()->title("No single product matches \"{$term}\"")->warning()->send();
 
             return;
         }
 
+        $this->addToCart($product->id);
+        $this->search = '';
+    }
+
+    public function addToCart(int $productId): void
+    {
+        $product = Product::findOrFail($productId);
+        $currentQty = $this->cart[$productId]['quantity'] ?? 0;
+
+        if ($currentQty >= $product->stock) {
+            Notification::make()->title("Not enough stock for {$product->name}")->danger()->send();
+
+            return;
+        }
+
+        $this->cart[$productId] ??= [
+            'product_id' => $product->id,
+            'name' => $product->name,
+            'price' => (float) $product->price,
+            'quantity' => 0,
+            'subtotal' => 0,
+        ];
+
+        $this->setLine($productId, $currentQty + 1);
+    }
+
+    public function decreaseQty(int $productId): void
+    {
         if (isset($this->cart[$productId])) {
-            $this->cart[$productId]['quantity']++;
-            $this->cart[$productId]['subtotal'] =
-                $this->cart[$productId]['quantity'] * $this->cart[$productId]['price'];
-        } else {
-            $this->cart[$productId] = [
-                'product_id' => $product->id,
-                'name' => $product->name,
-                'price' => $product->price,
-                'quantity' => 1,
-                'subtotal' => $product->price,
-            ];
+            $this->setQty($productId, $this->cart[$productId]['quantity'] - 1);
         }
     }
 
-    // Decrease quantity or remove if reaches 0
-    public function decreaseQty(int $productId): void
+    // Typed quantity; capped at available stock
+    public function setQty(int $productId, mixed $quantity): void
     {
         if (! isset($this->cart[$productId])) {
             return;
         }
 
-        if ($this->cart[$productId]['quantity'] <= 1) {
+        $quantity = (int) $quantity;
+        if ($quantity <= 0) {
             $this->removeFromCart($productId);
 
             return;
         }
 
-        $this->cart[$productId]['quantity']--;
-        $this->cart[$productId]['subtotal'] =
-            $this->cart[$productId]['quantity'] * $this->cart[$productId]['price'];
+        $stock = (int) Product::whereKey($productId)->value('stock');
+        if ($quantity > $stock) {
+            Notification::make()->title("Only {$stock} of {$this->cart[$productId]['name']} in stock")->warning()->send();
+            $quantity = $stock;
+        }
+
+        $this->setLine($productId, $quantity);
     }
 
-    // Remove item completely
+    private function setLine(int $productId, int $quantity): void
+    {
+        $this->cart[$productId]['quantity'] = $quantity;
+        $this->cart[$productId]['subtotal'] = $quantity * $this->cart[$productId]['price'];
+    }
+
     public function removeFromCart(int $productId): void
     {
         unset($this->cart[$productId]);
     }
 
-    // Clear entire cart
     public function clearCart(): void
     {
         $this->cart = [];
+        $this->amountPaid = '';
     }
 
-    // Calculate total
     public function getTotal(): float
     {
-        return collect($this->cart)->sum('subtotal');
+        return (float) collect($this->cart)->sum('subtotal');
     }
 
-    // Confirm and save transaction
+    public function getChange(): float
+    {
+        return $this->paymentMethod === 'cash'
+            ? max(0, (float) $this->amountPaid - $this->getTotal())
+            : 0;
+    }
+
+    /** Exact amount plus the next round notes above the total, e.g. 37,500 → 37,500 / 40,000 / 50,000 / 100,000 */
+    public function getQuickAmounts(): array
+    {
+        $total = $this->getTotal();
+        if ($total <= 0) {
+            return [];
+        }
+
+        $amounts = [$total];
+        foreach ([10_000, 50_000, 100_000] as $step) {
+            $amounts[] = ceil($total / $step) * $step;
+        }
+
+        return array_values(array_unique($amounts));
+    }
+
+    public function setAmountPaid(float $amount): void
+    {
+        $this->amountPaid = (string) $amount;
+    }
+
     public function confirmOrder(): void
     {
         if (empty($this->cart)) {
-            Notification::make()
-                ->title('Keranjang masih kosong!')
-                ->warning()
-                ->send();
+            Notification::make()->title('Cart is empty')->warning()->send();
+
+            return;
+        }
+
+        if (! array_key_exists($this->paymentMethod, self::PAYMENT_METHODS)) {
+            $this->paymentMethod = 'cash';
+        }
+
+        $total = $this->getTotal();
+        $paid = $this->paymentMethod === 'cash' ? (float) $this->amountPaid : $total;
+
+        if ($paid < $total) {
+            Notification::make()->title('Amount received is less than the total')->danger()->send();
 
             return;
         }
 
         try {
-            DB::transaction(function () {
+            $transaction = DB::transaction(function () use ($paid) {
                 // Lock every product row involved, sorted by id to keep lock order
-                // consistent across concurrent carts (prevents deadlocks between
-                // two orders that share products but add them in different sequences)
+                // consistent across concurrent carts (prevents deadlocks)
                 $productIds = collect($this->cart)->pluck('product_id')->sort()->values();
 
                 $lockedProducts = Product::whereIn('id', $productIds)
@@ -146,24 +226,20 @@ class Cashier extends Page
                     ->get()
                     ->keyBy('id');
 
-                // Re-verify stock against the freshly locked values — not the
-                // possibly-stale numbers the cart was built from earlier
+                // Re-verify stock against the freshly locked values, not the cart's
                 foreach ($this->cart as $item) {
                     $product = $lockedProducts->get($item['product_id']);
 
                     if (! $product || $product->stock < $item['quantity']) {
-                        throw new \RuntimeException(
-                            'Stok '.($product->name ?? 'produk').' tidak cukup!'
-                        );
+                        throw new \RuntimeException('Not enough stock for '.($product->name ?? 'a product'));
                     }
                 }
 
-                // Random suffix: same-second checkouts used to collide (unique index enforces it)
-                $invoice = 'INV-'.now()->format('Ymd-His').'-'.Str::upper(Str::random(4));
-
                 $transaction = Transaction::create([
-                    'invoice_number' => $invoice,
+                    'invoice_number' => 'INV-'.now()->format('Ymd-His').'-'.Str::upper(Str::random(4)),
                     'total_price' => $this->getTotal(),
+                    'payment_method' => $this->paymentMethod,
+                    'amount_paid' => $paid,
                     'cashier_id' => Auth::id(),
                 ]);
 
@@ -172,25 +248,47 @@ class Cashier extends Page
                         'transaction_id' => $transaction->id,
                         'product_id' => $item['product_id'],
                         'quantity' => $item['quantity'],
-                        'price' => $item['price'],
-                        'subtotal' => $item['subtotal'],
                     ]);
                 }
 
-                $this->cart = [];
-                $this->search = '';
+                $transaction->refresh();
 
-                Notification::make()
-                    ->title('Transaksi berhasil! 🎉')
-                    ->body("Invoice: {$invoice}")
-                    ->success()
-                    ->send();
+                // Lines are priced from the product at save time; if a price changed while
+                // the cart was open, the real total can exceed what the customer paid
+                if ($this->paymentMethod === 'cash' && $paid < (float) $transaction->total_price) {
+                    throw new \RuntimeException('Prices changed. New total: Rp '.number_format($transaction->total_price, 0, ',', '.'));
+                }
+                if ($this->paymentMethod !== 'cash') {
+                    $transaction->update(['amount_paid' => $transaction->total_price]);
+                }
+
+                return $transaction;
             });
         } catch (\RuntimeException $e) {
-            Notification::make()
-                ->title($e->getMessage())
-                ->danger()
-                ->send();
+            Notification::make()->title($e->getMessage())->danger()->send();
+
+            return;
         }
+
+        $this->receipt = [
+            'invoice' => $transaction->invoice_number,
+            'time' => $transaction->created_at->timezone(FilamentTimezone::get())->format('d M Y, H:i'),
+            'cashier' => Auth::user()?->name,
+            'items' => $transaction->transactionItems()->with('product:id,name')->get()
+                ->map(fn ($line) => ['name' => $line->product->name, 'quantity' => $line->quantity, 'price' => (float) $line->price, 'subtotal' => (float) $line->subtotal])
+                ->all(),
+            'total' => (float) $transaction->total_price,
+            'method' => self::PAYMENT_METHODS[$transaction->payment_method],
+            'paid' => (float) $transaction->amount_paid,
+            'change' => (float) $transaction->amount_paid - (float) $transaction->total_price,
+        ];
+
+        $this->cart = [];
+        $this->search = '';
+        $this->amountPaid = '';
+        $this->paymentMethod = 'cash';
+
+        Notification::make()->title('Sale completed')->body("Invoice {$transaction->invoice_number}")->success()->send();
+        $this->dispatch('open-modal', id: 'receipt');
     }
 }
