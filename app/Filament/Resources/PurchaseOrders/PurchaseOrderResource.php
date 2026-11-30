@@ -10,12 +10,12 @@ use App\Filament\Resources\PurchaseOrders\Schemas\PurchaseOrderForm;
 use App\Filament\Resources\PurchaseOrders\Schemas\PurchaseOrderInfolist;
 use App\Filament\Resources\PurchaseOrders\Tables\PurchaseOrdersTable;
 use App\Models\PurchaseOrder;
+use App\Models\User;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 
 class PurchaseOrderResource extends Resource
@@ -27,12 +27,12 @@ class PurchaseOrderResource extends Resource
     protected static ?string $recordTitleAttribute = 'invoice_number';
 
     public static function canAccess(): bool
-{
-    /** @var User|null $user */
-    $user = Auth::user();
-    
-    return $user?->hasAnyRole(['owner', 'manager']) ?? false;
-}
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user?->hasAnyRole(['owner', 'manager']) ?? false;
+    }
 
     public static function form(Schema $schema): Schema
     {

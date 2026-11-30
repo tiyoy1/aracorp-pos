@@ -2,8 +2,8 @@
 
 namespace App\Filament\Resources\Products\Schemas;
 
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
 
 class ProductForm
@@ -19,12 +19,12 @@ class ProductForm
                 Select::make('category')
                     ->label('Category')
                     ->options([
-                        'Electronics'  => 'Electronics',
-                        'Food'         => 'Food',
-                        'Beverages'    => 'Beverages',
-                        'Stationery'   => 'Stationery',
-                        'Clothing'     => 'Clothing',
-                        'Other'        => 'Other',
+                        'Electronics' => 'Electronics',
+                        'Food' => 'Food',
+                        'Beverages' => 'Beverages',
+                        'Stationery' => 'Stationery',
+                        'Clothing' => 'Clothing',
+                        'Other' => 'Other',
                     ])
                     ->searchable()
                     ->required(),

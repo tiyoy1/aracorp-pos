@@ -21,7 +21,7 @@ class TransactionItemForm
                     ->searchable()
                     ->required()
                     ->reactive()
-                    ->afterStateUpdated(function($state, callable $set) {
+                    ->afterStateUpdated(function ($state, callable $set) {
                         $product = Product::find($state);
                         $set('price', $product?->price ?? 0);
                     }),

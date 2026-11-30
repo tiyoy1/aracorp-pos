@@ -8,12 +8,12 @@ use App\Filament\Resources\PurchaseOrderItems\Pages\ListPurchaseOrderItems;
 use App\Filament\Resources\PurchaseOrderItems\Schemas\PurchaseOrderItemForm;
 use App\Filament\Resources\PurchaseOrderItems\Tables\PurchaseOrderItemsTable;
 use App\Models\PurchaseOrderItem;
+use App\Models\User;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 
 class PurchaseOrderItemResource extends Resource
@@ -25,12 +25,12 @@ class PurchaseOrderItemResource extends Resource
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
     public static function canAccess(): bool
-{
-    /** @var User|null $user */
-    $user = Auth::user();
-    
-    return $user?->hasAnyRole(['owner', 'manager']) ?? false;
-}
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user?->hasAnyRole(['owner', 'manager']) ?? false;
+    }
 
     public static function form(Schema $schema): Schema
     {

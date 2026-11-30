@@ -2,28 +2,37 @@
 
 namespace App\Filament\Pages;
 
-use Filament\Pages\Page;
-use Illuminate\Support\Facades\Http;
-use Filament\Support\Icons\Heroicon;
 use BackedEnum;
+use Filament\Pages\Page;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
-
+use Illuminate\Support\Facades\Http;
 
 class Analytics extends Page
 {
     protected static bool $shouldRegisterNavigation = false;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPresentationChartLine;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Operations';
+
     protected static ?int $navigationSort = 2;
+
     protected string $view = 'filament.pages.analytics';
+
     protected static ?string $navigationLabel = 'Analytics';
+
     protected static ?string $title = '📊 Sales Analytics';
 
     // All analytics data
     public array $summary = [];
+
     public array $bestSellers = [];
+
     public array $dailyRevenue = [];
+
     public array $lowStock = [];
+
     public array $today = [];
 
     protected function analyticsUrl(): string

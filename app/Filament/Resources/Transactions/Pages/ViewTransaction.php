@@ -59,34 +59,34 @@ class ViewTransaction extends ViewRecord
                         ->rows(2),
                 ])
                 ->action(function (array $data): void {
-    try {
-        DB::transaction(function () use ($data): void {
-            $returnTransaction = ReturnTransaction::create([
-                'transaction_id' => $this->record->id,
-                'reason'         => $data['reason'] ?? null,
-            ]);
+                    try {
+                        DB::transaction(function () use ($data): void {
+                            $returnTransaction = ReturnTransaction::create([
+                                'transaction_id' => $this->record->id,
+                                'reason' => $data['reason'] ?? null,
+                            ]);
 
-            foreach ($data['items'] as $item) {
-                ReturnItem::create([
-                    'return_transaction_id' => $returnTransaction->id,
-                    'transaction_item_id'   => $item['transaction_item_id'],
-                    'quantity'               => $item['quantity'],
-                ]);
-            }
-        });
+                            foreach ($data['items'] as $item) {
+                                ReturnItem::create([
+                                    'return_transaction_id' => $returnTransaction->id,
+                                    'transaction_item_id' => $item['transaction_item_id'],
+                                    'quantity' => $item['quantity'],
+                                ]);
+                            }
+                        });
 
-        $this->record->refresh(); // ← reload the record so the infolist sees the new return
+                        $this->record->refresh(); // ← reload the record so the infolist sees the new return
 
-        Notification::make()
-            ->title('Return processed successfully')
-            ->success()
-            ->send();
-    } catch (\RuntimeException $e) {
-        Notification::make()
-            ->title('Return failed')
-            ->body($e->getMessage())
-            ->danger()
-            ->send();
+                        Notification::make()
+                            ->title('Return processed successfully')
+                            ->success()
+                            ->send();
+                    } catch (\RuntimeException $e) {
+                        Notification::make()
+                            ->title('Return failed')
+                            ->body($e->getMessage())
+                            ->danger()
+                            ->send();
                     }
                 }),
 

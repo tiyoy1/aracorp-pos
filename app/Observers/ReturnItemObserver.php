@@ -34,10 +34,10 @@ class ReturnItemObserver
         // that already handles increments/decrements everywhere else
         StockMovement::create([
             'transaction_item_id' => $transactionItem->id,
-            'product_id'          => $transactionItem->product_id,
-            'type'                => 'in',
-            'quantity'            => $returnItem->quantity,
-            'note'                => 'Return #' . $returnItem->returnTransaction->invoice_number,
+            'product_id' => $transactionItem->product_id,
+            'type' => 'in',
+            'quantity' => $returnItem->quantity,
+            'note' => 'Return #'.$returnItem->returnTransaction->invoice_number,
         ]);
 
         $this->updateReturnTotal($returnItem);

@@ -10,28 +10,31 @@ use App\Filament\Resources\Transactions\Schemas\TransactionForm;
 use App\Filament\Resources\Transactions\Schemas\TransactionInfolist;
 use App\Filament\Resources\Transactions\Tables\TransactionsTable;
 use App\Models\Transaction;
+use App\Models\User;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 
 class TransactionResource extends Resource
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Sales';
+
     protected static ?int $navigationSort = 2;
+
     protected static ?string $model = Transaction::class;
 
     public static function canAccess(): bool
-{
-    /** @var User|null $user */
-    $user = Auth::user();
-    
-    return $user?->hasAnyRole(['owner', 'manager']) ?? false;
-}
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user?->hasAnyRole(['owner', 'manager']) ?? false;
+    }
 
     public static function form(Schema $schema): Schema
     {

@@ -35,9 +35,9 @@ class PurchaseOrderObserver
             // Create stock movement — StockMovementObserver handles the actual stock increment
             StockMovement::create([
                 'product_id' => $item->product_id,
-                'type'       => 'in',
-                'quantity'   => $item->quantity,
-                'note'       => 'PO #' . $purchaseOrder->invoice_number,
+                'type' => 'in',
+                'quantity' => $item->quantity,
+                'note' => 'PO #'.$purchaseOrder->invoice_number,
             ]);
 
             // Update product's current cost price to the latest purchase cost

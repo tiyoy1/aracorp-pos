@@ -25,12 +25,12 @@ class PurchaseOrderForm
                     ->label('PO Number')
                     ->required()
                     ->unique(ignoreRecord: true)
-                    ->default(fn() => 'PO-' . now()->format('YmdHis'))
+                    ->default(fn () => 'PO-'.now()->format('YmdHis'))
                     ->maxLength(255),
 
                 Select::make('status')
                     ->options([
-                        'draft'    => 'Draft',
+                        'draft' => 'Draft',
                         'received' => 'Received',
                     ])
                     ->default('draft')

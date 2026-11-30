@@ -3,9 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class TransactionItem extends Model
 {
@@ -27,19 +26,19 @@ class TransactionItem extends Model
     }
 
     public function returnItems(): HasMany
-{
-    return $this->hasMany(ReturnItem::class);
-}
+    {
+        return $this->hasMany(ReturnItem::class);
+    }
 
-// How many units of this line have already been returned
-public function returnedQuantity(): int
-{
-    return $this->returnItems()->sum('quantity');
-}
+    // How many units of this line have already been returned
+    public function returnedQuantity(): int
+    {
+        return $this->returnItems()->sum('quantity');
+    }
 
-// How many units are still eligible to be returned
-public function returnableQuantity(): int
-{
-    return $this->quantity - $this->returnedQuantity();
-}
+    // How many units are still eligible to be returned
+    public function returnableQuantity(): int
+    {
+        return $this->quantity - $this->returnedQuantity();
+    }
 }

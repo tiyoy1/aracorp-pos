@@ -17,7 +17,7 @@ class RedirectCashierHome
 
         if ($user
             && $user->hasRole('cashier')
-            && !$user->hasAnyRole(['owner', 'manager'])
+            && ! $user->hasAnyRole(['owner', 'manager'])
             && in_array($request->path(), ['admin', 'admin/dashboard'])
         ) {
             return redirect('/admin/cashier');

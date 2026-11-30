@@ -30,18 +30,24 @@ class ProductInfolist
                 TextEntry::make('margin')
                     ->label('Profit Margin')
                     ->state(function ($record) {
-                        if ($record->price <= 0) return '-';
+                        if ($record->price <= 0) {
+                            return '-';
+                        }
                         $margin = (($record->price - $record->cost_price) / $record->price) * 100;
-                        return number_format($margin, 1) . '%';
+
+                        return number_format($margin, 1).'%';
                     })
                     ->badge()
                     ->color(function ($record) {
-                        if ($record->price <= 0) return 'gray';
+                        if ($record->price <= 0) {
+                            return 'gray';
+                        }
                         $margin = (($record->price - $record->cost_price) / $record->price) * 100;
-                        return match(true) {
+
+                        return match (true) {
                             $margin >= 30 => 'success',
                             $margin >= 15 => 'warning',
-                            default       => 'danger',
+                            default => 'danger',
                         };
                     }),
 
@@ -49,10 +55,10 @@ class ProductInfolist
                     ->label('Stock')
                     ->numeric()
                     ->badge()
-                    ->color(fn(int $state): string => match(true) {
-                        $state <= 3  => 'danger',
+                    ->color(fn (int $state): string => match (true) {
+                        $state <= 3 => 'danger',
                         $state <= 10 => 'warning',
-                        default      => 'success',
+                        default => 'success',
                     }),
 
                 TextEntry::make('created_at')

@@ -6,7 +6,6 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -25,12 +24,12 @@ class StockMovementsTable
                 TextColumn::make('type')
                     ->label('Type')
                     ->badge()
-                    ->color(fn(string $state): string => match($state) {
-                        'in'  => 'success',
+                    ->color(fn (string $state): string => match ($state) {
+                        'in' => 'success',
                         'out' => 'danger',
                         default => 'gray',
                     })
-                    ->formatStateUsing(fn(string $state): string => strtoupper($state)),
+                    ->formatStateUsing(fn (string $state): string => strtoupper($state)),
 
                 TextColumn::make('quantity')
                     ->label('Quantity')
