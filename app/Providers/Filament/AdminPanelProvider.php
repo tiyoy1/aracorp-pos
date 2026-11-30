@@ -33,6 +33,8 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->brandName('AracorpPOS')
             ->spa()
+            // Import/export completion notices
+            ->databaseNotifications()
             // Wrap create/save/delete in a DB transaction so an observer exception rolls back everything
             ->databaseTransactions()
             ->homeUrl('/admin/dashboard')

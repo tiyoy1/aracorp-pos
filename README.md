@@ -31,7 +31,7 @@ and serves analytics via REST API.
 1. Clone the repo
 2. `composer install`
 3. `cp .env.example .env`
-4. `php artisan migrate`
+4. `php artisan migrate`, then `php artisan pos:install` (creates the roles, the first owner and the store name; add `php artisan db:seed --class=DemoSeeder` only for demo data)
 5. `cd analytics && pip install -r requirements.txt`
 6. Run Laravel: `php artisan serve`
 7. Run Python: `python analytics.py`
@@ -42,8 +42,9 @@ and serves analytics via REST API.
 1. `cp .env.example .env` and fill in `APP_KEY` (`php artisan key:generate --show`), `APP_URL`,
    `DB_USERNAME` (not `root`), `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `ANALYTICS_API_KEY`
 2. `docker compose up -d --build` → app on port 8000; migrations run on boot
-3. Seed roles/first users once: `docker compose exec app php artisan db:seed --force`
-4. Put a TLS-terminating reverse proxy (Caddy, nginx, Cloudflare) in front of port 8000
+3. Create the first owner once: `docker compose exec app php artisan pos:install` (use `db:seed --class=DemoSeeder` only for demo data)
+4. The `queue` service (`queue:work`) processes product imports and data exports; keep it running
+5. Put a TLS-terminating reverse proxy (Caddy, nginx, Cloudflare) in front of port 8000
 
 Backups (run daily from cron on the host, keep copies off the server):
 

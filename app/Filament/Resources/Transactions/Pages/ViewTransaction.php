@@ -5,6 +5,8 @@ namespace App\Filament\Resources\Transactions\Pages;
 use App\Filament\Resources\Transactions\TransactionResource;
 use App\Models\ReturnItem;
 use App\Models\ReturnTransaction;
+use App\Models\Shift;
+use App\Support\Settings;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -12,6 +14,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class ViewTransaction extends ViewRecord
@@ -21,6 +24,21 @@ class ViewTransaction extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('reprint')
+                ->label('Reprint receipt')
+                ->icon('heroicon-o-printer')
+                ->color('gray')
+                ->modalHeading('Receipt')
+                ->modalContent(fn ($record) => view('receipts.receipt', [
+                    'receipt' => $record->receiptData(),
+                    'store' => Settings::many(['store_name', 'store_address', 'store_phone', 'store_tax_id', 'receipt_footer']),
+                ]))
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Close')
+                ->extraModalFooterActions([
+                    Action::make('print')->label('Print')->icon('heroicon-o-printer')->alpineClickHandler('window.print()'),
+                ]),
+
             Action::make('processReturn')
                 ->label('Process Return')
                 ->icon('heroicon-o-arrow-uturn-left')
@@ -63,6 +81,7 @@ class ViewTransaction extends ViewRecord
                             $returnTransaction = ReturnTransaction::create([
                                 'transaction_id' => $this->record->id,
                                 'reason' => $data['reason'] ?? null,
+                                'shift_id' => Shift::currentFor(Auth::user())?->id,
                             ]);
 
                             foreach ($data['items'] as $item) {

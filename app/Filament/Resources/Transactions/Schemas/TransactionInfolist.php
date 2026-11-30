@@ -20,6 +20,21 @@ class TransactionInfolist
                     ->label('Cashier')
                     ->placeholder('—'),
 
+                TextEntry::make('subtotal')
+                    ->label('Subtotal')
+                    ->money('IDR')
+                    ->visible(fn ($record) => $record->subtotal !== null),
+
+                TextEntry::make('discount_amount')
+                    ->label('Discount')
+                    ->money('IDR')
+                    ->visible(fn ($record) => $record->discount_amount > 0),
+
+                TextEntry::make('tax_amount')
+                    ->label('Tax')
+                    ->money('IDR')
+                    ->visible(fn ($record) => $record->tax_amount > 0),
+
                 TextEntry::make('total_price')
                     ->label('Total')
                     ->money('IDR'),

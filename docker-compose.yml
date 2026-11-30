@@ -1,6 +1,4 @@
 # Production stack. Reads secrets from .env (see .env.example).
-# ponytail: no queue worker / scheduler: nothing is queued or scheduled yet; add a
-#   `php artisan queue:work` service with `user: www-data` when a job appears.
 services:
   app:
     build: .
@@ -14,8 +12,33 @@ services:
       ANALYTICS_URL: http://analytics:5001
       LOG_CHANNEL: stderr
       RUN_MIGRATIONS: "true"
+    # Import uploads and export files are written by one container and read by the other
+    volumes:
+      - app-private:/var/www/html/storage/app/private
     ports:
       - "8000:80"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Processes product imports and data exports
+  queue:
+    build: .
+    command: php artisan queue:work --tries=3 --max-time=3600
+    user: www-data
+    env_file: .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      ANALYTICS_URL: http://analytics:5001
+      LOG_CHANNEL: stderr
+    # Import uploads and export files are written by one container and read by the other
+    volumes:
+      - app-private:/var/www/html/storage/app/private
     depends_on:
       mysql:
         condition: service_healthy
@@ -51,3 +74,4 @@ services:
 
 volumes:
   mysql-data:
+  app-private:
