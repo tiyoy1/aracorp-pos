@@ -16,6 +16,12 @@ class ProductForm
                     ->required()
                     ->maxLength(255),
 
+                TextInput::make('sku')
+                    ->label('SKU / Barcode')
+                    ->helperText('Scan or type the barcode. The cashier adds the product when this is scanned.')
+                    ->maxLength(64)
+                    ->unique(ignoreRecord: true),
+
                 Select::make('category')
                     ->label('Category')
                     ->options([

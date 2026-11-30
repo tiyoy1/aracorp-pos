@@ -9,7 +9,7 @@ use Override;
 
 class Transaction extends Model
 {
-    protected $fillable = ['invoice_number', 'total_price', 'cashier_id'];
+    protected $fillable = ['invoice_number', 'total_price', 'payment_method', 'amount_paid', 'cashier_id'];
 
     public function transactionItems(): HasMany
     {

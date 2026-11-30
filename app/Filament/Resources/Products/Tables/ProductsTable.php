@@ -26,6 +26,13 @@ class ProductsTable
                     ->searchable()
                     ->weight('semibold'),
 
+                TextColumn::make('sku')
+                    ->label('SKU')
+                    ->searchable()
+                    ->placeholder('—')
+                    ->color('gray')
+                    ->toggleable(),
+
                 TextColumn::make('category')
                     ->label('Category')
                     ->badge()
