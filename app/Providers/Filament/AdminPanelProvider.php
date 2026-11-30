@@ -2,6 +2,9 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Dashboard;
+use App\Http\Middleware\RequireOwnerMultiFactor;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -37,6 +40,12 @@ class AdminPanelProvider extends PanelProvider
             ->darkMode(false)
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->login()
+            ->profile()
+            // Authenticator-app MFA: anyone can enable it from their profile; owners must
+            ->multiFactorAuthentication([
+                AppAuthentication::make()->recoverable()->brandName('AracorpPOS'),
+            ], isRequired: true)
+            ->multiFactorAuthenticationRequiredMiddlewareName(RequireOwnerMultiFactor::class)
             ->colors([
                 'primary' => Color::hex('#F46700'),
                 'gray' => Color::hex('#828282'),
@@ -44,7 +53,7 @@ class AdminPanelProvider extends PanelProvider
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
-                \App\Filament\Pages\Dashboard::class,
+                Dashboard::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
