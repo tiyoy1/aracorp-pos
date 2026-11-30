@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Filament\Resources\Products\Pages\EditProduct;
 use App\Filament\Resources\Products\Pages\ListProducts;
-use App\Filament\Resources\Products\ProductResource;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -67,44 +66,6 @@ class AdminIntegrityUiTest extends TestCase
         Livewire::test(ListProducts::class)
             ->callTableAction('adjustStock', $product, ['type' => 'out', 'quantity' => 50, 'note' => 'Oops']);
         $this->assertSame(3, $product->refresh()->stock);
-    }
-
-    public function test_low_stock_navigation_badge(): void
-    {
-        $this->assertNull(ProductResource::getNavigationBadge());
-
-        Product::create(['name' => 'Ok', 'price' => 1, 'stock' => 50]);
-        $this->assertNull(ProductResource::getNavigationBadge());
-
-        Product::create(['name' => 'Low', 'price' => 1, 'stock' => 8]);
-        $this->assertSame('1', ProductResource::getNavigationBadge());
-        $this->assertSame('warning', ProductResource::getNavigationBadgeColor());
-
-        Product::create(['name' => 'Critical', 'price' => 1, 'stock' => 3]);
-        $this->assertSame('2', ProductResource::getNavigationBadge());
-        $this->assertSame('danger', ProductResource::getNavigationBadgeColor());
-    }
-
-    public function test_stock_status_filter(): void
-    {
-        $out = Product::create(['name' => 'Out', 'price' => 1, 'stock' => 0]);
-        $critical = Product::create(['name' => 'Critical', 'price' => 1, 'stock' => 3]);
-        $low = Product::create(['name' => 'Low', 'price' => 1, 'stock' => 10]);
-        $ok = Product::create(['name' => 'Ok', 'price' => 1, 'stock' => 11]);
-
-        Livewire::test(ListProducts::class)
-            ->filterTable('stock_status', 'critical')
-            ->assertCanSeeTableRecords([$critical])
-            ->assertCanNotSeeTableRecords([$out, $low, $ok])
-            ->filterTable('stock_status', 'low')
-            ->assertCanSeeTableRecords([$low])
-            ->assertCanNotSeeTableRecords([$out, $critical, $ok])
-            ->filterTable('stock_status', 'out')
-            ->assertCanSeeTableRecords([$out])
-            ->assertCanNotSeeTableRecords([$critical, $low, $ok])
-            ->filterTable('stock_status', 'ok')
-            ->assertCanSeeTableRecords([$ok])
-            ->assertCanNotSeeTableRecords([$out, $critical, $low]);
     }
 
     public function test_sales_and_stock_log_cannot_be_hand_edited(): void

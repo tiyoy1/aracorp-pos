@@ -53,43 +53,12 @@ class Cashier extends Page
         return $user?->hasAnyRole(['owner', 'manager', 'cashier']) ?? false;
     }
 
-    // null = all categories
-    public ?string $category = null;
-
-    /** Distinct, sorted categories that have something in stock */
-    public function getCategories(): array
-    {
-        return Product::query()
-            ->where('stock', '>', 0)
-            ->whereNotNull('category')
-            ->where('category', '!=', '')
-            ->distinct()
-            ->orderBy('category')
-            ->pluck('category')
-            ->values()
-            ->all();
-    }
-
-    // Runs before every request: drop a category whose products all sold out, so the grid never sits empty with no active chip
-    public function hydrate(): void
-    {
-        if ($this->category !== null && ! in_array($this->category, $this->getCategories(), true)) {
-            $this->category = null;
-        }
-    }
-
-    public function setCategory(?string $category): void
-    {
-        $this->category = in_array($category, $this->getCategories(), true) ? $category : null;
-    }
-
     public function getProducts(): Collection
     {
         $term = trim($this->search);
 
         return Product::query()
             ->where('stock', '>', 0)
-            ->when($this->category, fn ($q, $category) => $q->where('category', $category))
             ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('name', 'like', "%{$term}%")
                 ->orWhere('sku', $term)))

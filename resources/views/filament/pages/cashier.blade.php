@@ -2,7 +2,6 @@
 @php
     $rp = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
     $products = $this->getProducts();
-    $categories = $this->getCategories();
     $total = $this->getTotal();
     $isCash = $paymentMethod === 'cash';
     $short = $isCash && $amountPaid !== '' && (float) $amountPaid < $total;
@@ -21,11 +20,6 @@
                   background: #fff; color: var(--pos-text); font-size: 1rem; outline: none; }
     .pos-search:focus { border-color: var(--pos-accent); box-shadow: 0 0 0 3px var(--pos-accent-soft); }
     .pos-hint { font-size: 0.75rem; color: var(--pos-faint); margin-top: 0.375rem; }
-
-    .pos-cats { display: flex; flex-wrap: nowrap; gap: 0.375rem; overflow-x: auto; margin-top: 0.625rem; padding-bottom: 0.25rem; }
-    .pos-cats button { flex-shrink: 0; white-space: nowrap; padding: 0.35rem 0.8rem; border-radius: 1rem; border: 1.5px solid var(--pos-border); background: #fff; font-size: 0.8rem; font-weight: 600; color: #475569; cursor: pointer; }
-    .pos-cats button:hover { border-color: var(--pos-accent); }
-    .pos-cats button[aria-pressed="true"] { border-color: var(--pos-accent); background: var(--pos-accent-soft); color: var(--pos-accent-strong); }
 
     .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.75rem;
                 max-height: calc(100vh - 16rem); overflow-y: auto; padding: 0.125rem; }
@@ -127,14 +121,6 @@
                 />
             </div>
             <p class="pos-hint">Press Enter to add the scanned or only matching product.</p>
-            @if(count($categories) >= 2)
-                <div class="pos-cats" role="group" aria-label="Filter by category">
-                    <button type="button" wire:click="setCategory(null)" aria-pressed="{{ $category === null ? 'true' : 'false' }}">All</button>
-                    @foreach($categories as $cat)
-                        <button type="button" wire:key="cat-{{ $loop->index }}" wire:click="setCategory(@js($cat))" aria-pressed="{{ $category === $cat ? 'true' : 'false' }}">{{ $cat }}</button>
-                    @endforeach
-                </div>
-            @endif
         </div>
 
         <div class="pos-grid">
@@ -152,7 +138,7 @@
                     </p>
                 </button>
             @empty
-                <div class="pos-empty">{{ $category ? 'No products in ' . $category : 'No products found' }}</div>
+                <div class="pos-empty">No products found</div>
             @endforelse
         </div>
     </div>

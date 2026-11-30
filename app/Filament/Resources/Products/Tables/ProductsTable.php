@@ -13,9 +13,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 
 class ProductsTable
 {
@@ -75,21 +73,7 @@ class ProductsTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('stock_status')
-                    ->label('Stock')
-                    ->options([
-                        'out' => 'Out of stock',
-                        'critical' => 'Critical',
-                        'low' => 'Low',
-                        'ok' => 'In stock',
-                    ])
-                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
-                        'out' => $query->where('stock', 0),
-                        'critical' => $query->whereBetween('stock', [1, 3]),
-                        'low' => $query->whereBetween('stock', [4, 10]),
-                        'ok' => $query->where('stock', '>', 10),
-                        default => $query,
-                    }),
+                //
             ])
             ->recordActions([
                 Action::make('adjustStock')
