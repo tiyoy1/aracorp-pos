@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Resources\Shifts\ShiftResource;
+use App\Models\HeldSale;
 use App\Models\Product;
 use App\Models\Shift;
 use App\Models\Transaction;
@@ -16,6 +17,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Support\Facades\FilamentTimezone;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -342,6 +344,79 @@ class Cashier extends Page
     public function setAmountPaid(float $amount): void
     {
         $this->amountPaid = (string) $amount;
+    }
+
+    /** Park the current cart so the cashier can serve someone else; the cart is cleared */
+    public function holdSale(string $label = ''): void
+    {
+        if (empty($this->cart)) {
+            Notification::make()->title('Cart is empty')->warning()->send();
+
+            return;
+        }
+
+        $label = trim($label) !== '' ? trim($label) : 'Sale '.now(FilamentTimezone::get())->format('H:i');
+
+        HeldSale::create([
+            'user_id' => Auth::id(),
+            'label' => $label,
+            'cart' => array_values($this->cart),
+            'payment_method' => $this->paymentMethod,
+        ]);
+
+        $this->clearCart();
+        Notification::make()->title("Sale held: {$label}")->success()->send();
+    }
+
+    /** The current user's parked sales, newest first */
+    public function getHeldSales(): Collection
+    {
+        return HeldSale::where('user_id', Auth::id())->latest('id')->get();
+    }
+
+    public function resumeHeldSale(int $id): void
+    {
+        $held = HeldSale::where('user_id', Auth::id())->find($id);
+        if (! $held) {
+            return;
+        }
+
+        if (! empty($this->cart)) {
+            Notification::make()->title('Finish or hold the current sale first')->warning()->send();
+
+            return;
+        }
+
+        $products = Product::whereIn('id', collect($held->cart)->pluck('product_id'))->get()->keyBy('id');
+        $adjusted = [];
+
+        foreach ($held->cart as $line) {
+            $stock = (int) ($products->get($line['product_id'])?->stock ?? 0);
+            $quantity = min((int) $line['quantity'], $stock);
+
+            if ($quantity < $line['quantity']) {
+                $adjusted[] = $line['name'].($quantity > 0 ? " (now {$quantity})" : ' (sold out)');
+            }
+            if ($quantity <= 0) {
+                continue;
+            }
+
+            // Keeps the price the line was rung up at; checkout re-prices from the product anyway
+            $this->cart[$line['product_id']] = $line;
+            $this->setLine($line['product_id'], $quantity);
+        }
+
+        $this->paymentMethod = array_key_exists($held->payment_method, self::PAYMENT_METHODS) ? $held->payment_method : 'cash';
+        $held->delete();
+
+        if ($adjusted) {
+            Notification::make()->title('Stock changed while held')->body(implode(', ', $adjusted))->warning()->send();
+        }
+    }
+
+    public function deleteHeldSale(int $id): void
+    {
+        HeldSale::where('user_id', Auth::id())->whereKey($id)->delete();
     }
 
     public function confirmOrder(): void

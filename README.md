@@ -43,7 +43,8 @@ and serves analytics via REST API.
    `DB_USERNAME` (not `root`), `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `ANALYTICS_API_KEY`
 2. `docker compose up -d --build` → app on port 8000; migrations run on boot
 3. Create the first owner once: `docker compose exec app php artisan pos:install` (use `db:seed --class=DemoSeeder` only for demo data)
-4. Put a TLS-terminating reverse proxy (Caddy, nginx, Cloudflare) in front of port 8000
+4. The `queue` service (`queue:work`) processes product imports and data exports; keep it running
+5. Put a TLS-terminating reverse proxy (Caddy, nginx, Cloudflare) in front of port 8000
 
 Backups (run daily from cron on the host, keep copies off the server):
 
