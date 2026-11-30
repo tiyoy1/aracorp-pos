@@ -6,7 +6,6 @@ use App\Filament\Resources\Transactions\TransactionResource;
 use App\Models\ReturnItem;
 use App\Models\ReturnTransaction;
 use Filament\Actions\Action;
-use Filament\Actions\EditAction;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -90,7 +89,6 @@ class ViewTransaction extends ViewRecord
                     }
                 }),
 
-            EditAction::make(),
         ];
     }
 }

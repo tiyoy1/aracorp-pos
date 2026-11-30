@@ -1,393 +1,295 @@
 <x-filament-panels::page>
+@php
+    $rp = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
+    $products = $this->getProducts();
+    $categories = $this->getCategories();
+    $total = $this->getTotal();
+    $isCash = $paymentMethod === 'cash';
+    $short = $isCash && $amountPaid !== '' && (float) $amountPaid < $total;
+@endphp
+
 <style>
-    .pos-wrapper {
-        display: grid;
-        grid-template-columns: 3fr 2fr;
-        gap: 1.5rem;
-        min-height: 85vh;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    /* Brand colors come from the Filament panel (primary = orange) */
+    .pos { --pos-accent: var(--primary-500); --pos-accent-strong: var(--primary-600); --pos-accent-soft: var(--primary-50);
+           --pos-border: #E2E8F0; --pos-muted: #64748B; --pos-faint: #94A3B8; --pos-text: #0F172A;
+           display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 1.25rem; align-items: start; }
+
+    .pos-left { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+    .pos-search-wrap { position: relative; }
+    .pos-search-icon { position: absolute; left: 0.875rem; top: 50%; transform: translateY(-50%); width: 1.25rem; height: 1.25rem; color: var(--pos-faint); pointer-events: none; }
+    .pos-search { width: 100%; padding: 0.8rem 1rem 0.8rem 2.75rem; border: 1.5px solid var(--pos-border); border-radius: 0.75rem;
+                  background: #fff; color: var(--pos-text); font-size: 1rem; outline: none; }
+    .pos-search:focus { border-color: var(--pos-accent); box-shadow: 0 0 0 3px var(--pos-accent-soft); }
+    .pos-hint { font-size: 0.75rem; color: var(--pos-faint); margin-top: 0.375rem; }
+
+    .pos-cats { display: flex; flex-wrap: nowrap; gap: 0.375rem; overflow-x: auto; margin-top: 0.625rem; padding-bottom: 0.25rem; }
+    .pos-cats button { flex-shrink: 0; white-space: nowrap; padding: 0.35rem 0.8rem; border-radius: 1rem; border: 1.5px solid var(--pos-border); background: #fff; font-size: 0.8rem; font-weight: 600; color: #475569; cursor: pointer; }
+    .pos-cats button:hover { border-color: var(--pos-accent); }
+    .pos-cats button[aria-pressed="true"] { border-color: var(--pos-accent); background: var(--pos-accent-soft); color: var(--pos-accent-strong); }
+
+    .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.75rem;
+                max-height: calc(100vh - 16rem); overflow-y: auto; padding: 0.125rem; }
+    .pos-card { background: #fff; border: 1.5px solid var(--pos-border); border-radius: 0.875rem; padding: 0.875rem 1rem;
+                text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; min-height: 5.5rem; }
+    .pos-card:hover, .pos-card:focus-visible { border-color: var(--pos-accent); box-shadow: 0 4px 12px rgba(0,0,0,.06); outline: none; }
+    .pos-card-name { font-weight: 600; color: var(--pos-text); font-size: 0.875rem; line-height: 1.3; }
+    .pos-card-price { color: var(--pos-accent-strong); font-weight: 700; font-size: 0.9rem; margin-top: 0.375rem; }
+    .pos-card-stock { color: var(--pos-faint); font-size: 0.75rem; margin-top: 0.125rem; }
+    .pos-card-stock.low { color: #D97706; } .pos-card-stock.critical { color: #DC2626; }
+    .pos-empty { grid-column: 1 / -1; text-align: center; padding: 3rem 1rem; color: var(--pos-faint); font-size: 0.875rem; }
+
+    .pos-cart { background: #fff; border: 1.5px solid var(--pos-border); border-radius: 1rem; display: flex; flex-direction: column;
+                max-height: calc(100vh - 9rem); position: sticky; top: 5rem; overflow: hidden; }
+    .pos-cart-head { padding: 1rem 1.25rem; border-bottom: 1px solid var(--pos-border); display: flex; justify-content: space-between; align-items: center; }
+    .pos-cart-title { font-weight: 700; color: var(--pos-text); display: flex; align-items: center; gap: 0.5rem; }
+    .pos-badge { background: var(--pos-accent); color: #fff; font-size: 0.7rem; padding: 0.125rem 0.5rem; border-radius: 1rem; }
+    .pos-link-danger { font-size: 0.8rem; color: #DC2626; background: none; border: 0; cursor: pointer; padding: 0.25rem 0.5rem; border-radius: 0.375rem; }
+    .pos-link-danger:hover { background: #FEF2F2; }
+
+    .pos-lines { flex: 1; overflow-y: auto; padding: 0.25rem 1.25rem; min-height: 6rem; }
+    .pos-line { padding: 0.75rem 0; border-bottom: 1px dashed var(--pos-border); }
+    .pos-line:last-child { border-bottom: 0; }
+    .pos-line-top { display: flex; justify-content: space-between; gap: 0.5rem; }
+    .pos-line-name { font-weight: 500; color: var(--pos-text); font-size: 0.875rem; }
+    .pos-line-unit { font-size: 0.75rem; color: var(--pos-faint); }
+    .pos-line-bottom { display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem; }
+    .pos-icon-btn { width: 2rem; height: 2rem; border-radius: 0.5rem; border: 1px solid var(--pos-border); background: #fff; color: #475569;
+                    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+    .pos-icon-btn:hover { border-color: var(--pos-accent); color: var(--pos-accent-strong); }
+    .pos-icon-btn.ghost { border-color: transparent; color: var(--pos-faint); }
+    .pos-icon-btn.ghost:hover { color: #DC2626; background: #FEF2F2; }
+    .pos-icon-btn svg { width: 1rem; height: 1rem; }
+    .pos-qty { display: flex; align-items: center; gap: 0.375rem; }
+    .pos-qty input { width: 3.25rem; text-align: center; border: 1px solid var(--pos-border); border-radius: 0.5rem; padding: 0.3rem; font-weight: 700; }
+    .pos-line-sub { font-weight: 700; color: var(--pos-text); font-size: 0.9rem; }
+
+    .pos-foot { border-top: 1px solid var(--pos-border); padding: 1rem 1.25rem; background: #F8FAFC; display: flex; flex-direction: column; gap: 0.75rem; }
+    .pos-row { display: flex; justify-content: space-between; align-items: baseline; }
+    .pos-total-label { color: var(--pos-muted); font-size: 0.875rem; }
+    .pos-total { font-size: 1.6rem; font-weight: 800; color: var(--pos-text); letter-spacing: -0.02em; }
+    .pos-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.375rem; }
+    .pos-seg button { padding: 0.55rem; border-radius: 0.6rem; border: 1.5px solid var(--pos-border); background: #fff; font-weight: 600; font-size: 0.85rem; color: #475569; cursor: pointer; }
+    .pos-seg button[aria-pressed="true"] { border-color: var(--pos-accent); background: var(--pos-accent-soft); color: var(--pos-accent-strong); }
+    .pos-paid { width: 100%; border: 1.5px solid var(--pos-border); border-radius: 0.6rem; padding: 0.6rem 0.75rem; font-size: 1rem; font-weight: 600; }
+    .pos-paid:focus { outline: none; border-color: var(--pos-accent); }
+    .pos-paid.short { border-color: #DC2626; }
+    .pos-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+    .pos-chips button { padding: 0.3rem 0.6rem; border-radius: 1rem; border: 1px solid var(--pos-border); background: #fff; font-size: 0.75rem; cursor: pointer; }
+    .pos-chips button:hover { border-color: var(--pos-accent); }
+    .pos-change { font-weight: 700; font-size: 1.05rem; color: #059669; }
+    .pos-change.short { color: #DC2626; font-size: 0.85rem; }
+    .pos-pay { width: 100%; background: var(--pos-accent); color: #fff; font-weight: 700; font-size: 1rem; padding: 0.9rem; border-radius: 0.75rem; border: 0; cursor: pointer; }
+    .pos-pay:hover { background: var(--pos-accent-strong); }
+    .pos-pay:disabled { background: #E2E8F0; color: var(--pos-faint); cursor: not-allowed; }
+
+    /* Tablet / phone: stack, keep the total + Pay button reachable */
+    @media (max-width: 1023px) {
+        .pos { grid-template-columns: 1fr; }
+        .pos-grid { max-height: none; }
+        .pos-cart { position: static; max-height: none; }
+        .pos-foot { position: sticky; bottom: 0; box-shadow: 0 -4px 12px rgba(0,0,0,.06); }
     }
 
-    /* ── LEFT PANEL ── */
-    .pos-left { display: flex; flex-direction: column; gap: 1rem; }
-
-    .pos-search {
-        width: 100%;
-        padding: 0.75rem 1rem 0.75rem 2.75rem;
-        border: 1.5px solid #E2E8F0;
-        border-radius: 0.75rem;
-        background: #FFFFFF;
-        color: #0F172A;
-        font-size: 0.9rem;
-        outline: none;
-        transition: border-color 0.2s;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.06);
-    }
-    .pos-search:focus { border-color: #10B981; }
-
-    .search-wrapper { position: relative; }
-    .search-icon {
-        position: absolute;
-        left: 0.875rem;
-        top: 50%;
-        transform: translateY(-50%);
-        color: #94A3B8;
-        font-size: 1rem;
-        pointer-events: none;
-    }
-
-    .product-grid {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 0.75rem;
-        max-height: 65vh;
-        overflow-y: auto;
-        padding-right: 0.25rem;
-    }
-
-    .product-card {
-        background: #FFFFFF;
-        border: 1.5px solid #E2E8F0;
-        border-radius: 0.875rem;
-        padding: 1rem;
-        text-align: left;
-        cursor: pointer;
-        transition: all 0.15s ease;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-    }
-    .product-card:hover {
-        border-color: #10B981;
-        box-shadow: 0 4px 12px rgba(16,185,129,0.12);
-        transform: translateY(-1px);
-    }
-    .product-card:active { transform: translateY(0); }
-
-    .product-name {
-        font-weight: 600;
-        color: #0F172A;
-        font-size: 0.875rem;
-        margin-bottom: 0.5rem;
-        line-height: 1.3;
-    }
-    .product-price {
-        color: #10B981;
-        font-weight: 700;
-        font-size: 0.9rem;
-    }
-    .product-stock {
-        color: #94A3B8;
-        font-size: 0.75rem;
-        margin-top: 0.25rem;
-    }
-    .product-stock.low { color: #F59E0B; }
-    .product-stock.critical { color: #EF4444; }
-
-    .empty-products {
-        grid-column: span 3;
-        text-align: center;
-        padding: 3rem;
-        color: #94A3B8;
-    }
-
-    /* ── RIGHT PANEL (Receipt style) ── */
-    .pos-right {
-        background: #FFFFFF;
-        border: 1.5px solid #E2E8F0;
-        border-radius: 1rem;
-        display: flex;
-        flex-direction: column;
-        box-shadow: 0 4px 24px rgba(0,0,0,0.06);
-        overflow: hidden;
-    }
-
-    .cart-header {
-        padding: 1.25rem 1.5rem;
-        border-bottom: 1.5px solid #F1F5F9;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        background: #F8FAFC;
-    }
-    .cart-title {
-        font-weight: 700;
-        color: #0F172A;
-        font-size: 1rem;
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-    }
-    .cart-clear {
-        font-size: 0.75rem;
-        color: #EF4444;
-        background: none;
-        border: none;
-        cursor: pointer;
-        padding: 0.25rem 0.5rem;
-        border-radius: 0.375rem;
-        transition: background 0.15s;
-    }
-    .cart-clear:hover { background: #FEF2F2; }
-
-    .cart-items {
-        flex: 1;
-        overflow-y: auto;
-        padding: 0.75rem 1.5rem;
-    }
-
-    .cart-item {
-        padding: 0.875rem 0;
-        border-bottom: 1px dashed #E2E8F0;
-    }
-    .cart-item:last-child { border-bottom: none; }
-
-    .cart-item-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        margin-bottom: 0.5rem;
-    }
-    .cart-item-name {
-        font-weight: 500;
-        color: #0F172A;
-        font-size: 0.875rem;
-        flex: 1;
-    }
-    .cart-item-remove {
-        color: #CBD5E1;
-        background: none;
-        border: none;
-        cursor: pointer;
-        font-size: 0.875rem;
-        padding: 0.125rem 0.375rem;
-        border-radius: 0.375rem;
-        transition: all 0.15s;
-        margin-left: 0.5rem;
-    }
-    .cart-item-remove:hover { color: #EF4444; background: #FEF2F2; }
-
-    .cart-item-bottom {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
-
-    .qty-controls {
-        display: flex;
-        align-items: center;
-        gap: 0.625rem;
-        background: #F8FAFC;
-        border: 1px solid #E2E8F0;
-        border-radius: 2rem;
-        padding: 0.25rem 0.5rem;
-    }
-    .qty-btn {
-        width: 1.5rem;
-        height: 1.5rem;
-        border-radius: 50%;
-        border: none;
-        cursor: pointer;
-        font-size: 0.875rem;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: all 0.15s;
-        background: #FFFFFF;
-        color: #475569;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.08);
-    }
-    .qty-btn:hover { background: #10B981; color: white; }
-    .qty-value {
-        font-weight: 700;
-        color: #0F172A;
-        font-size: 0.875rem;
-        min-width: 1.25rem;
-        text-align: center;
-    }
-    .cart-item-subtotal {
-        font-weight: 700;
-        color: #0F172A;
-        font-size: 0.875rem;
-    }
-
-    .cart-empty {
-        text-align: center;
-        padding: 3rem 1rem;
-        color: #94A3B8;
-    }
-    .cart-empty-icon { font-size: 2.5rem; margin-bottom: 0.75rem; }
-    .cart-empty-text { font-size: 0.875rem; font-weight: 500; color: #64748B; }
-    .cart-empty-sub { font-size: 0.75rem; margin-top: 0.25rem; }
-
-    /* ── RECEIPT FOOTER ── */
-    .cart-footer {
-        border-top: 1.5px solid #E2E8F0;
-        padding: 1.25rem 1.5rem;
-        background: #F8FAFC;
-    }
-
-    .cart-divider {
-        border: none;
-        border-top: 1px dashed #CBD5E1;
-        margin: 0.75rem 0;
-    }
-
-    .total-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 1rem;
-    }
-    .total-label { color: #64748B; font-size: 0.875rem; }
-    .total-amount {
-        font-size: 1.5rem;
-        font-weight: 800;
-        color: #0F172A;
-        letter-spacing: -0.025em;
-    }
-
-    .confirm-btn {
-        width: 100%;
-        background: #10B981;
-        color: white;
-        font-weight: 600;
-        font-size: 0.9rem;
-        padding: 0.875rem;
-        border-radius: 0.75rem;
-        border: none;
-        cursor: pointer;
-        transition: all 0.15s;
-        box-shadow: 0 2px 8px rgba(16,185,129,0.3);
-    }
-    .confirm-btn:hover {
-        background: #059669;
-        box-shadow: 0 4px 12px rgba(16,185,129,0.4);
-        transform: translateY(-1px);
-    }
-    .confirm-btn:active { transform: translateY(0); }
-    .confirm-btn:disabled {
-        background: #E2E8F0;
-        color: #94A3B8;
-        cursor: not-allowed;
-        box-shadow: none;
-        transform: none;
+    /* Receipt */
+    .receipt { font-size: 12px; color: #000; }
+    /* theme.css forces Inter on * with !important; receipts read better monospaced */
+    .receipt, .receipt * { font-family: ui-monospace, 'Courier New', monospace !important; }
+    .receipt-center { text-align: center; }
+    .receipt-row { display: flex; justify-content: space-between; gap: 0.5rem; }
+    .receipt hr { border: 0; border-top: 1px dashed #000; margin: 0.5rem 0; }
+    .receipt-total { font-weight: 700; font-size: 14px; }
+    @media print {
+        body * { visibility: hidden !important; }
+        .receipt, .receipt * { visibility: visible !important; }
+        .receipt { position: fixed; left: 0; top: 0; width: 80mm; padding: 4mm; }
+        @page { margin: 0; }
     }
 </style>
 
-<div class="pos-wrapper">
+<div class="pos" x-data x-on:close-modal.window="if ($event.detail?.id === 'receipt') $nextTick(() => $refs.search.focus())">
 
-    {{-- LEFT — Products --}}
+    {{-- Products --}}
     <div class="pos-left">
-
-        {{-- Search --}}
-        <div class="search-wrapper">
-            <span class="search-icon">🔍</span>
-            <input
-                type="text"
-                wire:model.live="search"
-                placeholder="Search products..."
-                class="pos-search"
-            />
+        <div>
+            <div class="pos-search-wrap">
+                <x-filament::icon icon="heroicon-o-magnifying-glass" class="pos-search-icon" />
+                <input
+                    x-ref="search"
+                    x-init="$el.focus()"
+                    type="search"
+                    wire:model.live.debounce.250ms="search"
+                    {{-- Scanners type the code and hit Enter faster than the debounce syncs, so pass the value directly --}}
+                    x-on:keydown.enter.prevent="$wire.addFirstMatch($event.target.value); $event.target.value = ''"
+                    placeholder="Search by name or scan barcode…"
+                    aria-label="Search products or scan barcode"
+                    autocomplete="off"
+                    class="pos-search"
+                />
+            </div>
+            <p class="pos-hint">Press Enter to add the scanned or only matching product.</p>
+            @if(count($categories) >= 2)
+                <div class="pos-cats" role="group" aria-label="Filter by category">
+                    <button type="button" wire:click="setCategory(null)" aria-pressed="{{ $category === null ? 'true' : 'false' }}">All</button>
+                    @foreach($categories as $cat)
+                        <button type="button" wire:key="cat-{{ $loop->index }}" wire:click="setCategory(@js($cat))" aria-pressed="{{ $category === $cat ? 'true' : 'false' }}">{{ $cat }}</button>
+                    @endforeach
+                </div>
+            @endif
         </div>
 
-        {{-- Product Grid --}}
-        <div class="product-grid">
-            @forelse($this->getProducts() as $product)
+        <div class="pos-grid">
+            @forelse($products as $product)
                 <button
-                    class="product-card"
+                    type="button"
+                    class="pos-card"
                     wire:click="addToCart({{ $product->id }})"
+                    wire:key="product-{{ $product->id }}"
                 >
-                    <p class="product-name">{{ $product->name }}</p>
-                    <p class="product-price">
-                        Rp {{ number_format($product->price, 0, ',', '.') }}
-                    </p>
-                    <p class="product-stock {{ $product->stock <= 3 ? 'critical' : ($product->stock <= 10 ? 'low' : '') }}">
+                    <p class="pos-card-name">{{ $product->name }}</p>
+                    <p class="pos-card-price">{{ $rp($product->price) }}</p>
+                    <p class="pos-card-stock {{ $product->stock <= 3 ? 'critical' : ($product->stock <= 10 ? 'low' : '') }}">
                         {{ $product->stock }} in stock
                     </p>
                 </button>
             @empty
-                <div class="empty-products">
-                    <p style="font-size: 2rem;">📦</p>
-                    <p style="margin-top: 0.5rem; font-size: 0.875rem;">No products found</p>
-                </div>
+                <div class="pos-empty">{{ $category ? 'No products in ' . $category : 'No products found' }}</div>
             @endforelse
         </div>
     </div>
 
-    {{-- RIGHT — Cart --}}
-    <div class="pos-right">
-
-        {{-- Cart Header --}}
-        <div class="cart-header">
-            <span class="cart-title">
-                🧾 Order
+    {{-- Cart --}}
+    <section class="pos-cart" aria-label="Current order">
+        <div class="pos-cart-head">
+            <span class="pos-cart-title">
+                Order
                 @if(!empty($cart))
-                    <span style="background: #10B981; color: white; font-size: 0.7rem; padding: 0.125rem 0.5rem; border-radius: 1rem;">
-                        {{ collect($cart)->sum('quantity') }} items
-                    </span>
+                    <span class="pos-badge">{{ $count = collect($cart)->sum('quantity') }} {{ \Illuminate\Support\Str::plural('item', $count) }}</span>
                 @endif
             </span>
             @if(!empty($cart))
-                <button class="cart-clear" wire:click="clearCart">
-                    Clear all
-                </button>
+                <button type="button" class="pos-link-danger" wire:click="clearCart" wire:confirm="Clear the whole order?">Clear all</button>
             @endif
         </div>
 
-        {{-- Cart Items --}}
-        <div class="cart-items">
+        <div class="pos-lines">
             @forelse($cart as $productId => $item)
-                <div class="cart-item">
-                    <div class="cart-item-top">
-                        <span class="cart-item-name">{{ $item['name'] }}</span>
-                        <button
-                            class="cart-item-remove"
-                            wire:click="removeFromCart({{ $productId }})"
-                        >✕</button>
-                    </div>
-                    <div class="cart-item-bottom">
-                        <div class="qty-controls">
-                            <button
-                                class="qty-btn"
-                                wire:click="decreaseQty({{ $productId }})"
-                            >−</button>
-                            <span class="qty-value">{{ $item['quantity'] }}</span>
-                            <button
-                                class="qty-btn"
-                                wire:click="addToCart({{ $productId }})"
-                            >+</button>
+                <div class="pos-line" wire:key="line-{{ $productId }}">
+                    <div class="pos-line-top">
+                        <div>
+                            <div class="pos-line-name">{{ $item['name'] }}</div>
+                            <div class="pos-line-unit">{{ $rp($item['price']) }} each</div>
                         </div>
-                        <span class="cart-item-subtotal">
-                            Rp {{ number_format($item['subtotal'], 0, ',', '.') }}
-                        </span>
+                        <button type="button" class="pos-icon-btn ghost" wire:click="removeFromCart({{ $productId }})" aria-label="Remove {{ $item['name'] }}">
+                            <x-filament::icon icon="heroicon-o-x-mark" />
+                        </button>
+                    </div>
+                    <div class="pos-line-bottom">
+                        <div class="pos-qty">
+                            <button type="button" class="pos-icon-btn" wire:click="decreaseQty({{ $productId }})" aria-label="Decrease {{ $item['name'] }}">
+                                <x-filament::icon icon="heroicon-o-minus" />
+                            </button>
+                            <input
+                                type="number" min="0" inputmode="numeric"
+                                value="{{ $item['quantity'] }}"
+                                wire:change="setQty({{ $productId }}, $event.target.value)"
+                                aria-label="Quantity of {{ $item['name'] }}"
+                            />
+                            <button type="button" class="pos-icon-btn" wire:click="addToCart({{ $productId }})" aria-label="Increase {{ $item['name'] }}">
+                                <x-filament::icon icon="heroicon-o-plus" />
+                            </button>
+                        </div>
+                        <span class="pos-line-sub">{{ $rp($item['subtotal']) }}</span>
                     </div>
                 </div>
             @empty
-                <div class="cart-empty">
-                    <div class="cart-empty-icon">🧾</div>
-                    <p class="cart-empty-text">No items yet</p>
-                    <p class="cart-empty-sub">Click a product to add it</p>
+                <div class="pos-empty">
+                    No items yet<br>
+                    <span style="font-size: 0.75rem;">Tap a product or scan a barcode</span>
                 </div>
             @endforelse
         </div>
 
-        {{-- Cart Footer --}}
-        <div class="cart-footer">
-            <hr class="cart-divider">
-            <div class="total-row">
-                <span class="total-label">Total</span>
-                <span class="total-amount">
-                    Rp {{ number_format($this->getTotal(), 0, ',', '.') }}
-                </span>
+        <div class="pos-foot">
+            <div class="pos-row">
+                <span class="pos-total-label">Total</span>
+                <span class="pos-total">{{ $rp($total) }}</span>
             </div>
+
+            <div class="pos-seg" role="group" aria-label="Payment method">
+                @foreach(\App\Filament\Pages\Cashier::PAYMENT_METHODS as $key => $label)
+                    <button type="button" wire:click="$set('paymentMethod', '{{ $key }}')" aria-pressed="{{ $paymentMethod === $key ? 'true' : 'false' }}">{{ $label }}</button>
+                @endforeach
+            </div>
+
+            @if($isCash && $total > 0)
+                <div>
+                    <input
+                        type="number" min="0" step="any" inputmode="numeric"
+                        wire:model.live.debounce.300ms="amountPaid"
+                        placeholder="Amount received"
+                        aria-label="Amount received"
+                        class="pos-paid {{ $short ? 'short' : '' }}"
+                    />
+                    <div class="pos-chips" style="margin-top: 0.5rem;">
+                        @foreach($this->getQuickAmounts() as $i => $amount)
+                            <button type="button" wire:click="setAmountPaid({{ $amount }})">{{ $i === 0 ? 'Exact' : $rp($amount) }}</button>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="pos-row">
+                    <span class="pos-total-label">Change</span>
+                    @if($short)
+                        <span class="pos-change short">{{ $rp($total - (float) $amountPaid) }} short</span>
+                    @else
+                        <span class="pos-change">{{ $rp($this->getChange()) }}</span>
+                    @endif
+                </div>
+            @endif
+
             <button
-                class="confirm-btn"
+                type="button"
+                class="pos-pay"
                 wire:click="confirmOrder"
-                @if(empty($cart)) disabled @endif
+                wire:loading.attr="disabled"
+                wire:target="confirmOrder"
+                @disabled(empty($cart) || ($isCash && ($amountPaid === '' || $short)))
             >
-                ✓ Confirm Order
+                <span wire:loading.remove wire:target="confirmOrder">Pay {{ $total > 0 ? $rp($total) : '' }}</span>
+                <span wire:loading wire:target="confirmOrder">Processing…</span>
             </button>
         </div>
-
-    </div>
+    </section>
 </div>
+
+{{-- Receipt --}}
+<x-filament::modal id="receipt" width="sm" :close-by-clicking-away="true">
+    @if($receipt)
+        <div class="receipt">
+            <div class="receipt-center">
+                <strong>{{ filament()->getBrandName() }}</strong><br>
+                {{ $receipt['invoice'] }}<br>
+                {{ $receipt['time'] }} · {{ $receipt['cashier'] }}
+            </div>
+            <hr>
+            @foreach($receipt['items'] as $line)
+                <div>{{ $line['name'] }}</div>
+                <div class="receipt-row">
+                    <span>{{ $line['quantity'] }} × {{ number_format($line['price'], 0, ',', '.') }}</span>
+                    <span>{{ number_format($line['subtotal'], 0, ',', '.') }}</span>
+                </div>
+            @endforeach
+            <hr>
+            <div class="receipt-row receipt-total"><span>TOTAL</span><span>{{ $rp($receipt['total']) }}</span></div>
+            <div class="receipt-row"><span>{{ $receipt['method'] }}</span><span>{{ $rp($receipt['paid']) }}</span></div>
+            <div class="receipt-row"><span>Change</span><span>{{ $rp($receipt['change']) }}</span></div>
+            <hr>
+            <div class="receipt-center">Thank you!</div>
+        </div>
+    @endif
+
+    <x-slot name="footerActions">
+        <x-filament::button icon="heroicon-o-printer" x-on:click="window.print()">Print</x-filament::button>
+        <x-filament::button color="gray" x-on:click="$dispatch('close-modal', { id: 'receipt' })">New sale</x-filament::button>
+    </x-slot>
+</x-filament::modal>
 </x-filament-panels::page>
