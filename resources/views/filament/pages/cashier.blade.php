@@ -135,13 +135,33 @@
             <p class="pos-shift-status">Shift open since {{ $shift->opened_at->timezone(\Filament\Support\Facades\FilamentTimezone::get())->format('H:i') }} · Opening {{ $rp($shift->opening_cash) }}</p>
             <div class="pos-search-wrap">
                 <x-filament::icon icon="heroicon-o-magnifying-glass" class="pos-search-icon" />
+                {{-- Scans are queued and sent one at a time, in order. The box is cleared here (not by the
+                     server), so a fast scanner can type the next code while the previous one is processed. --}}
                 <input
                     x-ref="search"
                     x-init="$el.focus()"
+                    x-data="{
+                        queue: [],
+                        busy: false,
+                        async scan(el) {
+                            const code = el.value.trim();
+                            el.value = '';
+                            el.dispatchEvent(new Event('input'));
+                            if (!code) return;
+                            this.queue.push(code);
+                            if (this.busy) return;
+                            this.busy = true;
+                            while (this.queue.length) {
+                                const next = this.queue.shift();
+                                const added = await $wire.addFirstMatch(next);
+                                if (!added && el.value === '') { el.value = next; el.dispatchEvent(new Event('input')); }
+                            }
+                            this.busy = false;
+                        },
+                    }"
                     type="search"
                     wire:model.live.debounce.250ms="search"
-                    {{-- Scanners type the code and hit Enter faster than the debounce syncs, so pass the value directly --}}
-                    x-on:keydown.enter.prevent="$wire.addFirstMatch($event.target.value); $event.target.value = ''"
+                    x-on:keydown.enter.prevent="scan($el)"
                     placeholder="Search by name or scan barcode…"
                     aria-label="Search products or scan barcode"
                     autocomplete="off"

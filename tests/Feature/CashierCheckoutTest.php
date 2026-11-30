@@ -170,16 +170,31 @@ class CashierCheckoutTest extends TestCase
         $this->assertEquals(7.50, (float) $transaction->amount_paid);
     }
 
-    public function test_enter_adds_product_by_scanned_sku_and_clears_search(): void
+    // The browser clears the box itself (see the scan queue in cashier.blade.php)
+    public function test_enter_adds_product_by_scanned_sku(): void
     {
         Product::create(['name' => 'Teh Botol', 'price' => '5', 'stock' => 5]);
         $scanned = Product::create(['name' => 'Kopi', 'sku' => '8991234567890', 'price' => '9', 'stock' => 5]);
 
         Livewire::test(Cashier::class)
-            ->set('search', '8991234567890')
-            ->call('addFirstMatch')
-            ->assertSet('search', '')
+            ->call('addFirstMatch', '8991234567890')
+            ->assertReturned(true)
             ->assertSet("cart.{$scanned->id}.quantity", 1);
+    }
+
+    // Regression: the server used to rewrite `search` after each scan, wiping the next code a
+    // fast scanner was already typing. Scans must not touch `search`, and must report misses.
+    public function test_scanning_never_writes_the_search_box_and_reports_misses(): void
+    {
+        $scanned = Product::create(['name' => 'Kopi', 'sku' => '8991234567890', 'price' => '9', 'stock' => 5]);
+
+        $page = Livewire::test(Cashier::class)->set('search', '89912');
+
+        $this->assertTrue($page->instance()->addFirstMatch('8991234567890'));
+        $this->assertTrue($page->instance()->addFirstMatch('8991234567890'));
+        $this->assertFalse($page->instance()->addFirstMatch('no-such-code'));
+        $this->assertSame('89912', $page->instance()->search);
+        $this->assertSame(2, $page->instance()->cart[$scanned->id]['quantity']);
     }
 
     public function test_typed_quantity_is_capped_at_stock(): void

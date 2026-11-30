@@ -147,9 +147,9 @@ class Cashier extends Page
         $this->category = in_array($category, $this->getCategories(), true) ? $category : null;
     }
 
-    public function getProducts(): Collection
+    public function getProducts(?string $search = null): Collection
     {
-        $term = trim($this->search);
+        $term = trim($search ?? $this->search);
 
         return Product::query()
             ->where('stock', '>', 0)
@@ -161,30 +161,35 @@ class Cashier extends Page
             ->get();
     }
 
-    // Enter in the search box. A barcode scanner types the code then presses Enter.
-    public function addFirstMatch(?string $typed = null): void
+    /**
+     * Enter in the search box. A barcode scanner types the code then presses Enter.
+     * The browser owns the search box during scanning: this method must NOT write
+     * $this->search, or the response would wipe the next code the scanner is already
+     * typing (scans got lost). Returns false when nothing matched so the browser can
+     * put the term back.
+     */
+    public function addFirstMatch(?string $typed = null): bool
     {
         $term = trim($typed ?? $this->search);
-        $this->search = $term; // so getProducts() below filters on what was actually typed
         if ($term === '') {
-            return;
+            return false;
         }
 
         $product = Product::where('sku', $term)->first();
         if (! $product) {
-            $matches = $this->getProducts();
+            $matches = $this->getProducts($term);
             $product = $matches->count() === 1 ? $matches->first() : null;
         }
 
         if (! $product) {
-            // Keep the term so the grid shows what it matched; the cashier can tap one
             Notification::make()->title("No single product matches \"{$term}\"")->warning()->send();
 
-            return;
+            return false;
         }
 
         $this->addToCart($product->id);
-        $this->search = '';
+
+        return true;
     }
 
     public function addToCart(int $productId): void
