@@ -2,16 +2,18 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Dashboard;
+use App\Http\Middleware\RequireOwnerMultiFactor;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
-use App\Models\User;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Pages\Dashboard;
-use Illuminate\Support\Facades\Auth;
+use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\AccountWidget;
 use Filament\Widgets\FilamentInfoWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -20,8 +22,6 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
-use Filament\Navigation\NavigationGroup;
-use Filament\Support\Icons\Heroicon;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -33,19 +33,27 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->brandName('AracorpPOS')
             ->spa()
+            // Wrap create/save/delete in a DB transaction so an observer exception rolls back everything
+            ->databaseTransactions()
             ->homeUrl('/admin/dashboard')
             // ->defaultThemeMode(Filament\Support\Enums\ThemeMode::Light)
             ->darkMode(false)
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->login()
+            ->profile()
+            // Authenticator-app MFA: anyone can enable it from their profile; owners must
+            ->multiFactorAuthentication([
+                AppAuthentication::make()->recoverable()->brandName('AracorpPOS'),
+            ], isRequired: true)
+            ->multiFactorAuthenticationRequiredMiddlewareName(RequireOwnerMultiFactor::class)
             ->colors([
                 'primary' => Color::hex('#F46700'),
-                'gray'    => Color::hex('#828282'),
+                'gray' => Color::hex('#828282'),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
-                \App\Filament\Pages\Dashboard::class,
+                Dashboard::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([

@@ -11,11 +11,31 @@ class EditPurchaseOrder extends EditRecord
 {
     protected static string $resource = PurchaseOrderResource::class;
 
+    protected bool $receiveAfterSave = false;
+
     protected function getHeaderActions(): array
     {
         return [
             ViewAction::make(),
             DeleteAction::make(),
         ];
+    }
+
+    // See CreatePurchaseOrder: flip to "received" only after the items are saved
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        if ($this->record->status === 'draft' && ($data['status'] ?? null) === 'received') {
+            $this->receiveAfterSave = true;
+            $data['status'] = 'draft';
+        }
+
+        return $data;
+    }
+
+    protected function afterSave(): void
+    {
+        if ($this->receiveAfterSave) {
+            $this->record->update(['status' => 'received']);
+        }
     }
 }

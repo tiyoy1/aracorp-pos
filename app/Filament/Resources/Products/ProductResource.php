@@ -10,29 +10,31 @@ use App\Filament\Resources\Products\Schemas\ProductForm;
 use App\Filament\Resources\Products\Schemas\ProductInfolist;
 use App\Filament\Resources\Products\Tables\ProductsTable;
 use App\Models\Product;
+use App\Models\User;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 
 class ProductResource extends Resource
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShoppingBag;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Inventory';
+
     protected static ?int $navigationSort = 1;
 
     protected static ?string $model = Product::class;
-    
+
     public static function canAccess(): bool
-{
-    /** @var User|null $user */
-    $user = Auth::user();
-    
-    return $user?->hasAnyRole(['owner', 'manager']) ?? false;
-}
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user?->hasAnyRole(['owner', 'manager']) ?? false;
+    }
 
     public static function form(Schema $schema): Schema
     {

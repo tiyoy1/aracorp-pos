@@ -4,12 +4,16 @@ namespace App\Observers;
 
 use App\Models\ReturnItem;
 use App\Models\StockMovement;
+use App\Models\TransactionItem;
 
 class ReturnItemObserver
 {
     public function creating(ReturnItem $returnItem): void
     {
-        $transactionItem = $returnItem->transactionItem;
+        // Lock the sale line so two concurrent returns can't both pass the check below
+        // (effective inside the DB::transaction the return action runs in)
+        $transactionItem = TransactionItem::lockForUpdate()->findOrFail($returnItem->transaction_item_id);
+        $returnItem->setRelation('transactionItem', $transactionItem);
 
         // Validate: can't return more than what's still returnable on this line
         if ($returnItem->quantity > $transactionItem->returnableQuantity()) {
@@ -30,10 +34,10 @@ class ReturnItemObserver
         // that already handles increments/decrements everywhere else
         StockMovement::create([
             'transaction_item_id' => $transactionItem->id,
-            'product_id'          => $transactionItem->product_id,
-            'type'                => 'in',
-            'quantity'            => $returnItem->quantity,
-            'note'                => 'Return #' . $returnItem->returnTransaction->invoice_number,
+            'product_id' => $transactionItem->product_id,
+            'type' => 'in',
+            'quantity' => $returnItem->quantity,
+            'note' => 'Return #'.$returnItem->returnTransaction->invoice_number,
         ]);
 
         $this->updateReturnTotal($returnItem);
@@ -53,7 +57,7 @@ class ReturnItemObserver
     {
         $returnTransaction = $returnItem->returnTransaction;
         $returnTransaction->update([
-            'total_refund' => $returnTransaction->items->sum('refund_amount'),
+            'total_refund' => $returnTransaction->items()->sum('refund_amount'),
         ]);
     }
 }

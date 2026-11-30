@@ -2,31 +2,48 @@
 
 namespace App\Filament\Pages;
 
-use Filament\Pages\Page;
-use Illuminate\Support\Facades\Http;
-use Filament\Support\Icons\Heroicon;
 use BackedEnum;
-
+use Filament\Pages\Page;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Http;
 
 class Analytics extends Page
 {
     protected static bool $shouldRegisterNavigation = false;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPresentationChartLine;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Operations';
+
     protected static ?int $navigationSort = 2;
+
     protected string $view = 'filament.pages.analytics';
+
     protected static ?string $navigationLabel = 'Analytics';
+
     protected static ?string $title = '📊 Sales Analytics';
 
     // All analytics data
     public array $summary = [];
+
     public array $bestSellers = [];
+
     public array $dailyRevenue = [];
+
     public array $lowStock = [];
+
     public array $today = [];
 
-    // Python analytics base URL
-    protected string $analyticsUrl = 'http://localhost:5001';
+    protected function analyticsUrl(): string
+    {
+        return config('services.analytics.url');
+    }
+
+    public static function canAccess(): bool
+    {
+        return Auth::user()?->hasAnyRole(['owner', 'manager']) ?? false;
+    }
 
     public function mount(): void
     {
@@ -36,24 +53,24 @@ class Analytics extends Page
     public function loadAnalytics(): void
     {
         try {
-            $this->summary = Http::timeout(5)
-                ->get("{$this->analyticsUrl}/analytics/summary")
+            $this->summary = Http::timeout(5)->withHeaders(['X-API-Key' => config('services.analytics.key')])
+                ->get("{$this->analyticsUrl()}/analytics/summary")
                 ->json() ?? [];
 
-            $this->bestSellers = Http::timeout(5)
-                ->get("{$this->analyticsUrl}/analytics/best-sellers")
+            $this->bestSellers = Http::timeout(5)->withHeaders(['X-API-Key' => config('services.analytics.key')])
+                ->get("{$this->analyticsUrl()}/analytics/best-sellers")
                 ->json() ?? [];
 
-            $this->dailyRevenue = Http::timeout(5)
-                ->get("{$this->analyticsUrl}/analytics/daily-revenue")
+            $this->dailyRevenue = Http::timeout(5)->withHeaders(['X-API-Key' => config('services.analytics.key')])
+                ->get("{$this->analyticsUrl()}/analytics/daily-revenue")
                 ->json() ?? [];
 
-            $this->lowStock = Http::timeout(5)
-                ->get("{$this->analyticsUrl}/analytics/low-stock")
+            $this->lowStock = Http::timeout(5)->withHeaders(['X-API-Key' => config('services.analytics.key')])
+                ->get("{$this->analyticsUrl()}/analytics/low-stock")
                 ->json() ?? [];
 
-            $this->today = Http::timeout(5)
-                ->get("{$this->analyticsUrl}/analytics/today")
+            $this->today = Http::timeout(5)->withHeaders(['X-API-Key' => config('services.analytics.key')])
+                ->get("{$this->analyticsUrl()}/analytics/today")
                 ->json() ?? [];
 
         } catch (\Exception $e) {

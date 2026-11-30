@@ -16,7 +16,8 @@ class TransactionForm
                     ->nullable()
                     ->prefix('$'),
                 TextInput::make('invoice_number')
-                    ->required(),
+                    ->required()
+                    ->unique(ignoreRecord: true),
             ]);
     }
 }

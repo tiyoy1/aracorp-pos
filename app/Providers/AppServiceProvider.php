@@ -2,21 +2,21 @@
 
 namespace App\Providers;
 
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
+use App\Models\ReturnItem;
+use App\Models\ReturnTransaction;
+use App\Models\StockMovement;
+use App\Models\TransactionItem;
+use App\Observers\PurchaseOrderItemObserver;
+use App\Observers\PurchaseOrderObserver;
+use App\Observers\ReturnItemObserver;
+use App\Observers\ReturnTransactionObserver;
+use App\Observers\StockMovementObserver;
+use App\Observers\TransactionItemObserver;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
-use App\Models\StockMovement;
-use App\Models\TransactionItem;
-use App\Models\PurchaseOrder;
-use App\Models\PurchaseOrderItem;
-use App\Models\ReturnTransaction;
-use App\Models\ReturnItem;
-use App\Observers\PurchaseOrderObserver;
-use App\Observers\PurchaseOrderItemObserver;
-use App\Observers\ReturnTransactionObserver;
-use App\Observers\ReturnItemObserver;
-use App\Observers\StockMovementObserver;
-use App\Observers\TransactionItemObserver;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -43,7 +43,6 @@ class AppServiceProvider extends ServiceProvider
         ReturnTransaction::observe(ReturnTransactionObserver::class);
         ReturnItem::observe(ReturnItemObserver::class);
     }
-    
 
     /**
      * Configure default behaviors for production-ready applications.

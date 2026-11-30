@@ -14,16 +14,16 @@ return new class extends Migration
         Schema::create('stock_movements', function (Blueprint $table) {
             $table->id();
             $table->foreignId('product_id')
-                    ->constrained()
-                    ->cascadeOnDelete();
+                ->constrained()
+                ->cascadeOnDelete();
             $table->foreignId('transaction_item_id')
-                    ->nullable()
-                    ->constrained()
-                    ->cascadeOnDelete();
+                ->nullable()
+                ->constrained()
+                ->cascadeOnDelete();
             $table->enum('type', ['in', 'out']);
             $table->integer('quantity');
             $table->string('note')
-                    ->nullable();
+                ->nullable();
             $table->timestamps();
         });
     }

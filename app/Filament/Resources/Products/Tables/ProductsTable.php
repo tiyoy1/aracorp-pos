@@ -42,10 +42,10 @@ class ProductsTable
                     ->numeric()
                     ->sortable()
                     ->badge()
-                    ->color(fn(int $state): string => match(true) {
-                        $state <= 3  => 'danger',
+                    ->color(fn (int $state): string => match (true) {
+                        $state <= 3 => 'danger',
                         $state <= 10 => 'warning',
-                        default      => 'success',
+                        default => 'success',
                     }),
 
                 TextColumn::make('created_at')

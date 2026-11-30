@@ -10,12 +10,12 @@ use App\Filament\Resources\Suppliers\Schemas\SupplierForm;
 use App\Filament\Resources\Suppliers\Schemas\SupplierInfolist;
 use App\Filament\Resources\Suppliers\Tables\SuppliersTable;
 use App\Models\Supplier;
+use App\Models\User;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 
 class SupplierResource extends Resource
@@ -23,18 +23,20 @@ class SupplierResource extends Resource
     protected static ?string $model = Supplier::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Inventory';
+
     protected static ?int $navigationSort = 0; // shows before Products
 
     protected static ?string $recordTitleAttribute = 'name';
 
     public static function canAccess(): bool
-{
-    /** @var User|null $user */
-    $user = Auth::user();
-    
-    return $user?->hasAnyRole(['owner', 'manager']) ?? false;
-}
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user?->hasAnyRole(['owner', 'manager']) ?? false;
+    }
 
     public static function form(Schema $schema): Schema
     {
