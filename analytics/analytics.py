@@ -3,8 +3,10 @@ from sqlalchemy import URL, create_engine, text
 import pandas as pd
 from functools import wraps
 from dotenv import load_dotenv
+from datetime import datetime, timedelta, timezone
 import hmac
 import os
+import re
 
 load_dotenv()
 
@@ -37,302 +39,274 @@ db_url = URL.create(
 # pre_ping: MySQL drops idle connections; long-running gunicorn workers would hit dead ones
 engine = create_engine(db_url, pool_pre_ping=True)
 
-#This is for Sales Summary
+# ── Shared building blocks ───────────────────────
+# Timestamps are stored in UTC (Laravel app timezone). Reports bucket by the shop's
+# local day/hour using this offset, e.g. +07:00 for WIB.
+TZ_OFFSET = os.getenv('REPORT_TZ_OFFSET', '+00:00')
+if not re.fullmatch(r'[+-]\d{2}:\d{2}', TZ_OFFSET):
+    raise RuntimeError("REPORT_TZ_OFFSET must look like +07:00")
+_sign = 1 if TZ_OFFSET[0] == '+' else -1
+LOCAL_TZ = timezone(_sign * timedelta(hours=int(TZ_OFFSET[1:3]), minutes=int(TZ_OFFSET[4:6])))
+LOCAL_TS = f"CONVERT_TZ(t.created_at, '+00:00', '{TZ_OFFSET}')"
+
+# Sale lines net of returns. Refunds are attributed to the original sale's date.
+# ponytail: sale-date attribution; switch to refund-date if cash-drawer reconciliation needs it
+NET_ITEMS = """
+    SELECT ti.transaction_id, ti.product_id, ti.cost_price,
+           ti.quantity - COALESCE(r.qty, 0)    AS qty,
+           ti.subtotal - COALESCE(r.refund, 0) AS revenue
+    FROM transaction_items ti
+    LEFT JOIN (
+        SELECT transaction_item_id, SUM(quantity) AS qty, SUM(refund_amount) AS refund
+        FROM return_items GROUP BY transaction_item_id
+    ) r ON r.transaction_item_id = ti.id
+"""
+
+
+def local_day_start_utc(days_back=0):
+    """UTC timestamp of local midnight `days_back` days ago (index-friendly WHERE bound)."""
+    local_midnight = datetime.now(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = local_midnight - timedelta(days=days_back)
+    return start.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def last_n_days(df, n, columns):
+    """Reindex a per-day frame onto the last n local days, filling gaps with 0."""
+    today = datetime.now(LOCAL_TZ).date()
+    days = [today - timedelta(days=i) for i in range(n - 1, -1, -1)]
+    df['date'] = pd.to_datetime(df['date']).dt.date
+    df = df.set_index('date').reindex(days, fill_value=0).rename_axis('date').reset_index()
+    for c in columns:
+        df[c] = df[c].fillna(0).astype(float).round(2)
+    df['date'] = df['date'].astype(str)
+    return df
+
+
+def read(query, **params):
+    return pd.read_sql(text(query), engine, params=params)
+
+
+# ── 1. Sales summary (all time, net of refunds) ──
 @app.route('/analytics/summary', methods=['GET'])
 @require_api_key
 def sales_summary():
-    df = pd.read_sql('SELECT * FROM transactions', engine)
+    df = read(f"""
+        SELECT COUNT(*) AS total_transactions, COALESCE(SUM(revenue), 0) AS total_revenue
+        FROM (SELECT transaction_id, SUM(revenue) AS revenue FROM ({NET_ITEMS}) n GROUP BY transaction_id) x
+    """)
+    count = int(df['total_transactions'][0])
+    revenue = float(df['total_revenue'][0])
 
-    if df.empty:
-        return jsonify({
-            'total_revenue': 0,
-            'total_transactions' : 0,
-            'average_transaction': 0,
-        })
-    
     return jsonify({
-        'total_revenue': round(float(df['total_price'].sum()), 2),
-        'total_transactions': len(df),
-        'average_transaction': round(float(df['total_price'].mean()), 2),
+        'total_revenue': round(revenue, 2),
+        'total_transactions': count,
+        'average_transaction': round(revenue / count, 2) if count else 0,
     })
 
-#This is for best selling products
+
+# ── 2. Best sellers ──────────────────────────────
 @app.route('/analytics/best-sellers', methods=['GET'])
 @require_api_key
 def best_sellers():
-    query = '''
-        SELECT 
-            p.name,
-            SUM(ti.quantity) as total_sold,
-            SUM(ti.subtotal) as total_revenue
-        FROM transaction_items ti
-        JOIN products p ON p.id = ti.product_id
+    df = read(f"""
+        SELECT p.name, SUM(n.qty) AS total_sold, SUM(n.revenue) AS total_revenue
+        FROM ({NET_ITEMS}) n
+        JOIN products p ON p.id = n.product_id
         GROUP BY p.id, p.name
+        HAVING SUM(n.qty) > 0
         ORDER BY total_sold DESC
         LIMIT 5
-    '''
-    df = pd.read_sql(query, engine)
-
+    """)
     if df.empty:
         return jsonify([])
-    
+
+    df['total_sold'] = df['total_sold'].astype(int)
+    df['total_revenue'] = df['total_revenue'].astype(float).round(2)
     return jsonify(df.to_dict(orient='records'))
 
-#3. Daily revenue (last 7 days)
+
+def _daily(days):
+    df = read(f"""
+        SELECT DATE({LOCAL_TS}) AS date,
+               COUNT(DISTINCT t.id) AS total_transactions,
+               SUM(n.revenue) AS revenue
+        FROM ({NET_ITEMS}) n
+        JOIN transactions t ON t.id = n.transaction_id
+        WHERE t.created_at >= :start
+        GROUP BY DATE({LOCAL_TS})
+    """, start=local_day_start_utc(days - 1))
+    df = last_n_days(df, days, ['revenue'])
+    df['total_transactions'] = df['total_transactions'].astype(int)
+    return df
+
+
+# ── 3. Daily revenue (last 7 days, newest first) ─
 @app.route('/analytics/daily-revenue', methods=['GET'])
 @require_api_key
 def daily_revenue():
-    query = '''
-        SELECT 
-            DATE(created_at) as date,
-            COUNT(*) as total_transactions,
-            SUM(total_price) as revenue
-        FROM transactions
-        GROUP BY DATE(created_at)
-        ORDER BY date DESC
-        LIMIT 7
-    '''
-    df = pd.read_sql(query, engine)
+    df = _daily(7).iloc[::-1]
+    return jsonify(df[['date', 'total_transactions', 'revenue']].to_dict(orient='records'))
 
-    if df.empty:
-        return jsonify([])
-    
-    df['date'] = df['date'].astype(str)
-    df['revenue'] = df['revenue'].astype(float).round(2)
 
-    return jsonify(df.to_dict(orient='records'))
-
-#4. Low stock products
+# ── 4. Low stock products ────────────────────────
 @app.route('/analytics/low-stock', methods=['GET'])
 @require_api_key
 def low_stock():
-    query = '''
-        SELECT name, stock, price
-        FROM products
-        WHERE stock <= 10
-        ORDER BY stock ASC
-    '''
-    df = pd.read_sql(query, engine)
-
+    df = read('SELECT name, stock, price FROM products WHERE stock <= 10 ORDER BY stock ASC')
     if df.empty:
         return jsonify([])
-    
+
+    df['price'] = df['price'].astype(float).round(2)
     return jsonify(df.to_dict(orient='records'))
 
-#5. Today's summary
+
+# ── 5. Today's summary ───────────────────────────
 @app.route('/analytics/today', methods=['GET'])
 @require_api_key
 def today_summary():
-    query = '''
-        SELECT 
-            COUNT(*) as total_transactions,
-            COALESCE(SUM(total_price), 0) as revenue
-        FROM transactions
-        WHERE DATE(created_at) = CURDATE()
-    '''
-    df = pd.read_sql(query, engine)
+    df = read(f"""
+        SELECT COUNT(DISTINCT t.id) AS total_transactions, COALESCE(SUM(n.revenue), 0) AS revenue
+        FROM ({NET_ITEMS}) n
+        JOIN transactions t ON t.id = n.transaction_id
+        WHERE t.created_at >= :start
+    """, start=local_day_start_utc())
 
     return jsonify({
         'total_transactions': int(df['total_transactions'][0]),
         'revenue': round(float(df['revenue'][0]), 2),
     })
 
-# ── 6. Revenue Line Chart (last 14 days) ──────────
+
+# ── 6. Revenue line chart (last 14 days) ─────────
 @app.route('/analytics/revenue-chart', methods=['GET'])
 @require_api_key
 def revenue_chart():
-    query = '''
-        SELECT 
-            DATE(created_at) as date,
-            SUM(total_price) as revenue
-        FROM transactions
-        GROUP BY DATE(created_at)
-        ORDER BY date ASC
-        LIMIT 14
-    '''
-    df = pd.read_sql(query, engine)
+    df = _daily(14)
+    return jsonify({'dates': df['date'].tolist(), 'values': df['revenue'].tolist()})
 
-    if df.empty:
-        return jsonify({'dates': [], 'values': []})
 
-    df['date'] = df['date'].astype(str)
-    df['revenue'] = df['revenue'].astype(float).round(2)
-
-    return jsonify({
-        'dates': df['date'].tolist(),
-        'values': df['revenue'].tolist()
-    })
-
-# ── 7. Category Pie Chart ─────────────────────────
+# ── 7. Category pie chart ────────────────────────
 @app.route('/analytics/category-chart', methods=['GET'])
 @require_api_key
 def category_chart():
-    query = '''
-        SELECT 
-            COALESCE(p.category, 'Uncategorized') as category,
-            SUM(ti.subtotal) as revenue
-        FROM transaction_items ti
-        JOIN products p ON p.id = ti.product_id
-        GROUP BY p.category
+    df = read(f"""
+        SELECT COALESCE(p.category, 'Uncategorized') AS category, SUM(n.revenue) AS revenue
+        FROM ({NET_ITEMS}) n
+        JOIN products p ON p.id = n.product_id
+        GROUP BY COALESCE(p.category, 'Uncategorized')
         ORDER BY revenue DESC
-    '''
-    df = pd.read_sql(query, engine)
-
+    """)
     if df.empty:
         return jsonify({'labels': [], 'values': []})
 
     return jsonify({
         'labels': df['category'].tolist(),
-        'values': df['revenue'].astype(float).round(2).tolist()
+        'values': df['revenue'].astype(float).round(2).tolist(),
     })
 
-# ── 8. Hourly Sales Bar Chart ─────────────────────
+
+# ── 8. Hourly sales bar chart (all time, local hour) ─
 @app.route('/analytics/hourly-chart', methods=['GET'])
 @require_api_key
 def hourly_chart():
-    query = '''
-        SELECT 
-            HOUR(created_at) as hour,
-            COUNT(*) as transactions,
-            SUM(total_price) as revenue
-        FROM transactions
-        GROUP BY HOUR(created_at)
-        ORDER BY hour ASC
-    '''
-    df = pd.read_sql(query, engine)
-
+    df = read(f"""
+        SELECT HOUR({LOCAL_TS}) AS hour, COUNT(DISTINCT t.id) AS transactions, SUM(n.revenue) AS revenue
+        FROM ({NET_ITEMS}) n
+        JOIN transactions t ON t.id = n.transaction_id
+        GROUP BY HOUR({LOCAL_TS})
+    """)
     if df.empty:
         return jsonify({'hours': [], 'transactions': [], 'revenue': []})
 
-    # Fill missing hours with 0
-    all_hours = pd.DataFrame({'hour': range(24)})
-    df = all_hours.merge(df, on='hour', how='left').fillna(0)
+    df = pd.DataFrame({'hour': range(24)}).merge(df, on='hour', how='left').fillna(0)
 
     return jsonify({
         'hours': [f"{int(h):02d}:00" for h in df['hour'].tolist()],
         'transactions': df['transactions'].astype(int).tolist(),
-        'revenue': df['revenue'].astype(float).round(2).tolist()
+        'revenue': df['revenue'].astype(float).round(2).tolist(),
     })
 
-# ── 9. Profit Summary ─────────────────────────────
+
+def _profit(where='', **params):
+    df = read(f"""
+        SELECT COALESCE(SUM(n.revenue), 0) AS revenue, COALESCE(SUM(n.qty * n.cost_price), 0) AS cogs
+        FROM ({NET_ITEMS}) n
+        JOIN transactions t ON t.id = n.transaction_id
+        {where}
+    """, **params)
+    revenue = float(df['revenue'][0])
+    cogs = float(df['cogs'][0])
+    gross_profit = revenue - cogs
+    margin = (gross_profit / revenue * 100) if revenue > 0 else 0
+    return revenue, cogs, gross_profit, margin
+
+
+# ── 9. Profit summary (all time) ─────────────────
 @app.route('/analytics/profit-summary', methods=['GET'])
 @require_api_key
 def profit_summary():
-    query = '''
-        SELECT 
-            SUM(subtotal) as revenue,
-            SUM(quantity * cost_price) as cogs
-        FROM transaction_items
-    '''
-    df = pd.read_sql(query, engine)
-
-    if df.empty or df['revenue'][0] is None:
-        return jsonify({
-            'revenue': 0,
-            'cogs': 0,
-            'gross_profit': 0,
-            'margin_percent': 0
-        })
-
-    revenue = float(df['revenue'][0] or 0)
-    cogs = float(df['cogs'][0] or 0)
-    gross_profit = revenue - cogs
-    margin = (gross_profit / revenue * 100) if revenue > 0 else 0
-
+    revenue, cogs, gross_profit, margin = _profit()
     return jsonify({
-        'revenue': round(float(revenue), 2),
-        'cogs': round(float(cogs), 2),
-        'gross_profit': round(float(gross_profit), 2),
-        'margin_percent': round(margin, 1)
+        'revenue': round(revenue, 2),
+        'cogs': round(cogs, 2),
+        'gross_profit': round(gross_profit, 2),
+        'margin_percent': round(margin, 1),
     })
 
-# ── 10. Today's Profit ────────────────────────────
+
+# ── 10. Today's profit ───────────────────────────
 @app.route('/analytics/profit-today', methods=['GET'])
 @require_api_key
 def profit_today():
-    query = '''
-        SELECT 
-            SUM(ti.subtotal) as revenue,
-            SUM(ti.quantity * ti.cost_price) as cogs
-        FROM transaction_items ti
-        JOIN transactions t ON t.id = ti.transaction_id
-        WHERE DATE(t.created_at) = CURDATE()
-    '''
-    df = pd.read_sql(query, engine)
+    _, _, gross_profit, margin = _profit('WHERE t.created_at >= :start', start=local_day_start_utc())
+    return jsonify({'gross_profit': round(gross_profit, 2), 'margin_percent': round(margin, 1)})
 
-    if df.empty or df['revenue'][0] is None:
-        return jsonify({'gross_profit': 0, 'margin_percent': 0})
 
-    revenue = float(df['revenue'][0] or 0)
-    cogs = float(df['cogs'][0] or 0)
-    gross_profit = revenue - cogs
-    margin = (gross_profit / revenue * 100) if revenue > 0 else 0
-
-    return jsonify({
-        'gross_profit': round(float(gross_profit), 2),
-        'margin_percent': round(margin, 1)
-    })
-
-# ── 11. Profit Trend (last 14 days) ──────────────
+# ── 11. Profit trend (last 14 days) ──────────────
 @app.route('/analytics/profit-trend', methods=['GET'])
 @require_api_key
 def profit_trend():
-    query = '''
-        SELECT 
-            DATE(t.created_at) as date,
-            SUM(ti.subtotal) as revenue,
-            SUM(ti.quantity * ti.cost_price) as cogs
-        FROM transaction_items ti
-        JOIN transactions t ON t.id = ti.transaction_id
-        GROUP BY DATE(t.created_at)
-        ORDER BY date ASC
-        LIMIT 14
-    '''
-    df = pd.read_sql(query, engine)
-
-    if df.empty:
-        return jsonify({'dates': [], 'profit': [], 'revenue': []})
-
-    df['date'] = df['date'].astype(str)
-    df['revenue'] = df['revenue'].fillna(0).astype(float).round(2)
-    df['cogs'] = df['cogs'].fillna(0).astype(float).round(2)
-    df['profit'] = df['revenue'] - df['cogs']
+    df = read(f"""
+        SELECT DATE({LOCAL_TS}) AS date, SUM(n.revenue) AS revenue, SUM(n.qty * n.cost_price) AS cogs
+        FROM ({NET_ITEMS}) n
+        JOIN transactions t ON t.id = n.transaction_id
+        WHERE t.created_at >= :start
+        GROUP BY DATE({LOCAL_TS})
+    """, start=local_day_start_utc(13))
+    df = last_n_days(df, 14, ['revenue', 'cogs'])
+    df['profit'] = (df['revenue'] - df['cogs']).round(2)
 
     return jsonify({
         'dates': df['date'].tolist(),
         'profit': df['profit'].tolist(),
-        'revenue': df['revenue'].tolist()
+        'revenue': df['revenue'].tolist(),
     })
 
-# ── 12. Profit By Product ─────────────────────────
+
+# ── 12. Profit by product (top 5 by revenue) ─────
 @app.route('/analytics/profit-by-product', methods=['GET'])
 @require_api_key
 def profit_by_product():
-    query = '''
-        SELECT 
-            p.name,
-            SUM(ti.subtotal) as revenue,
-            SUM(ti.quantity * ti.cost_price) as cogs
-        FROM transaction_items ti
-        JOIN products p ON p.id = ti.product_id
+    df = read(f"""
+        SELECT p.name, SUM(n.revenue) AS revenue, SUM(n.qty * n.cost_price) AS cogs
+        FROM ({NET_ITEMS}) n
+        JOIN products p ON p.id = n.product_id
         GROUP BY p.id, p.name
         ORDER BY revenue DESC
         LIMIT 5
-    '''
-    df = pd.read_sql(query, engine)
-
+    """)
     if df.empty:
         return jsonify([])
 
     df['revenue'] = df['revenue'].fillna(0).astype(float).round(2)
     df['cogs'] = df['cogs'].fillna(0).astype(float).round(2)
-    df['gross_profit'] = df['revenue'] - df['cogs']
-    df['margin_percent'] = df.apply(
-        lambda r: round((r['gross_profit'] / r['revenue'] * 100), 1) if r['revenue'] > 0 else 0,
-        axis=1
-    )
+    df['gross_profit'] = (df['revenue'] - df['cogs']).round(2)
+    df['margin_percent'] = [
+        round(g / r * 100, 1) if r > 0 else 0 for g, r in zip(df['gross_profit'], df['revenue'])
+    ]
 
     return jsonify(df.to_dict(orient='records'))
+
 
 if __name__ == '__main__':
     # Dev only. Production: gunicorn -w 2 -b 0.0.0.0:5001 analytics:app

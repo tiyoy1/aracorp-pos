@@ -42,6 +42,11 @@ class StockMovementsTable
                     ->searchable()
                     ->color('gray'),
 
+                TextColumn::make('user.name')
+                    ->label('By')
+                    ->placeholder('System')
+                    ->toggleable(),
+
                 TextColumn::make('created_at')
                     ->label('Date')
                     ->dateTime('d M Y, H:i')

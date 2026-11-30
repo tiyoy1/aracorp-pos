@@ -4,9 +4,15 @@ namespace App\Observers;
 
 use App\Models\Product;
 use App\Models\StockMovement;
+use Illuminate\Support\Facades\Auth;
 
 class StockMovementObserver
 {
+    public function creating(StockMovement $stockMovement): void
+    {
+        $stockMovement->user_id ??= Auth::id();
+    }
+
     public function created(StockMovement $stockMovement): void
     {
         $this->adjust($stockMovement->product_id, $this->signed($stockMovement->type, $stockMovement->quantity));
