@@ -63,6 +63,19 @@ class CashierCheckoutTest extends TestCase
         $this->assertSame(1, $product->refresh()->stock);
     }
 
+    public function test_double_confirm_creates_one_sale(): void
+    {
+        $product = Product::create(['name' => 'Teh', 'price' => '7.50', 'stock' => 5]);
+
+        Livewire::test(Cashier::class)
+            ->call('addToCart', $product->id)
+            ->call('confirmOrder')
+            ->call('confirmOrder');
+
+        $this->assertSame(1, Transaction::count());
+        $this->assertSame(4, $product->refresh()->stock);
+    }
+
     public function test_users_without_a_role_cannot_access_the_panel(): void
     {
         $this->assertFalse(User::factory()->create()->canAccessPanel(Filament::getPanel('admin')));

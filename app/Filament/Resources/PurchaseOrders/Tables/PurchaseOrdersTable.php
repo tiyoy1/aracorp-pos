@@ -22,7 +22,7 @@ class PurchaseOrdersTable
                 TextColumn::make('status')
                     ->badge(),
                 TextColumn::make('total_cost')
-                    ->money()
+                    ->money('IDR')
                     ->sortable(),
                 TextColumn::make('created_at')
                     ->dateTime()

@@ -382,9 +382,12 @@
             <button
                 class="confirm-btn"
                 wire:click="confirmOrder"
+                wire:loading.attr="disabled"
+                wire:target="confirmOrder"
                 @if(empty($cart)) disabled @endif
             >
-                ✓ Confirm Order
+                <span wire:loading.remove wire:target="confirmOrder">✓ Confirm Order</span>
+                <span wire:loading wire:target="confirmOrder">Processing…</span>
             </button>
         </div>
 
