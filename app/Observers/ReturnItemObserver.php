@@ -5,6 +5,7 @@ namespace App\Observers;
 use App\Models\ReturnItem;
 use App\Models\StockMovement;
 use App\Models\TransactionItem;
+use App\Support\Pricing;
 
 class ReturnItemObserver
 {
@@ -22,8 +23,8 @@ class ReturnItemObserver
             );
         }
 
-        // Refund at the ORIGINAL sale price, not today's price
-        $returnItem->refund_amount = $returnItem->quantity * $transactionItem->price;
+        // Refund at the ORIGINAL sale price, scaled to what the customer actually paid (discount, tax)
+        $returnItem->refund_amount = Pricing::refundFor($transactionItem->transaction, $returnItem->quantity * $transactionItem->price);
     }
 
     public function created(ReturnItem $returnItem): void

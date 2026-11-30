@@ -94,9 +94,6 @@ class TransactionItemObserver
 
     private function updateTransactionTotal(TransactionItem $transactionItem): void
     {
-        $transaction = $transactionItem->transaction;
-        $transaction->update([
-            'total_price' => $transaction->transactionItems()->sum('subtotal'),
-        ]);
+        $transactionItem->transaction->recalculateTotals();
     }
 }

@@ -35,7 +35,23 @@
         </div>
     @endforeach
     <hr>
-    {{-- Phase B: render subtotal / discount / tax lines here ($receipt['subtotal'] ?? null, etc.) --}}
+    @php
+        $discount = (float) ($receipt['discount'] ?? 0);
+        $taxLabel = $receipt['tax_label'] ?? null;
+        $tax = (float) ($receipt['tax'] ?? 0);
+    @endphp
+    @if(isset($receipt['subtotal']) && ($discount > 0 || $taxLabel))
+        <div class="receipt-row"><span>Subtotal</span><span>{{ $rp($receipt['subtotal']) }}</span></div>
+    @endif
+    @if($discount > 0)
+        <div class="receipt-row"><span>Discount</span><span>−{{ $rp($discount) }}</span></div>
+    @endif
+    @if($taxLabel)
+        @if(str_contains($taxLabel, 'included'))
+            <div class="receipt-row"><span>DPP</span><span>{{ $rp($receipt['total'] - $tax) }}</span></div>
+        @endif
+        <div class="receipt-row"><span>{{ $taxLabel }}</span><span>{{ $rp($tax) }}</span></div>
+    @endif
     <div class="receipt-row receipt-total"><span>TOTAL</span><span>{{ $rp($receipt['total']) }}</span></div>
     <div class="receipt-row"><span>{{ $receipt['method'] }}</span><span>{{ $rp($receipt['paid']) }}</span></div>
     <div class="receipt-row"><span>Change</span><span>{{ $rp($receipt['change']) }}</span></div>

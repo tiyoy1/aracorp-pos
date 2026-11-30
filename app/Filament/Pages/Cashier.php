@@ -6,6 +6,8 @@ use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\User;
+use App\Support\Pricing;
+use App\Support\Settings;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -41,6 +43,11 @@ class Cashier extends Page
 
     // String so an empty input doesn't fail Livewire's type cast
     public string $amountPaid = '';
+
+    // 'amount' (Rp) or 'percent'; string value so an empty input doesn't fail Livewire's type cast
+    public string $discountType = 'amount';
+
+    public string $discountValue = '';
 
     // Last completed sale, shown in the receipt modal
     public ?array $receipt = null;
@@ -190,11 +197,61 @@ class Cashier extends Page
     {
         $this->cart = [];
         $this->amountPaid = '';
+        $this->resetDiscount();
+    }
+
+    private function resetDiscount(): void
+    {
+        $this->discountType = 'amount';
+        $this->discountValue = '';
+    }
+
+    public function getItemsTotal(): float
+    {
+        return (float) collect($this->cart)->sum('subtotal');
+    }
+
+    public function getDiscountAmount(): float
+    {
+        $items = $this->getItemsTotal();
+        $value = (float) $this->discountValue;
+        $discount = $this->discountType === 'percent' ? $items * $value / 100 : $value;
+
+        return round(max(0, min($discount, $items)), 2);
+    }
+
+    /** subtotal / discount / tax / total for the current cart */
+    public function getTotals(): array
+    {
+        return Pricing::calculate($this->getItemsTotal(), $this->getDiscountAmount());
     }
 
     public function getTotal(): float
     {
-        return (float) collect($this->cart)->sum('subtotal');
+        return $this->getTotals()['total'];
+    }
+
+    /** Max discount % for cashier-only users; null = no limit */
+    public function maxDiscountPercent(): ?float
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user?->hasRole('cashier') && ! $user->hasAnyRole(['manager', 'owner'])
+            ? (float) Settings::get('cashier_discount_cap_percent')
+            : null;
+    }
+
+    public function getDiscountError(): ?string
+    {
+        $cap = $this->maxDiscountPercent();
+        $items = $this->getItemsTotal();
+
+        if ($cap === null || $items <= 0 || $this->getDiscountAmount() / $items * 100 <= $cap + 0.0001) {
+            return null;
+        }
+
+        return 'Discount is over your '.rtrim(rtrim(number_format($cap, 2, '.', ''), '0'), '.').'% limit';
     }
 
     public function getChange(): float
@@ -237,6 +294,12 @@ class Cashier extends Page
             $this->paymentMethod = 'cash';
         }
 
+        if ($error = $this->getDiscountError()) {
+            Notification::make()->title($error)->danger()->send();
+
+            return;
+        }
+
         $total = $this->getTotal();
         $paid = $this->paymentMethod === 'cash' ? (float) $this->amountPaid : $total;
 
@@ -247,7 +310,9 @@ class Cashier extends Page
         }
 
         try {
-            $transaction = DB::transaction(function () use ($paid) {
+            $discount = $this->getDiscountAmount();
+
+            $transaction = DB::transaction(function () use ($paid, $discount) {
                 // Lock every product row involved, sorted by id to keep lock order
                 // consistent across concurrent carts (prevents deadlocks)
                 $productIds = collect($this->cart)->pluck('product_id')->sort()->values();
@@ -268,7 +333,7 @@ class Cashier extends Page
 
                 $transaction = Transaction::create([
                     'invoice_number' => 'INV-'.now()->format('Ymd-His').'-'.Str::upper(Str::random(4)),
-                    'total_price' => $this->getTotal(),
+                    'discount_amount' => $discount,
                     'payment_method' => $this->paymentMethod,
                     'amount_paid' => $paid,
                     'cashier_id' => Auth::id(),
@@ -308,6 +373,10 @@ class Cashier extends Page
             'items' => $transaction->transactionItems()->with('product:id,name')->get()
                 ->map(fn ($line) => ['name' => $line->product->name, 'quantity' => $line->quantity, 'price' => (float) $line->price, 'subtotal' => (float) $line->subtotal])
                 ->all(),
+            'subtotal' => (float) $transaction->subtotal,
+            'discount' => (float) $transaction->discount_amount,
+            'tax' => (float) $transaction->tax_amount,
+            'tax_label' => Pricing::taxLabel(),
             'total' => (float) $transaction->total_price,
             'method' => self::PAYMENT_METHODS[$transaction->payment_method],
             'paid' => (float) $transaction->amount_paid,
@@ -318,6 +387,7 @@ class Cashier extends Page
         $this->search = '';
         $this->amountPaid = '';
         $this->paymentMethod = 'cash';
+        $this->resetDiscount();
 
         Notification::make()->title('Sale completed')->body("Invoice {$transaction->invoice_number}")->success()->send();
         $this->dispatch('open-modal', id: 'receipt');

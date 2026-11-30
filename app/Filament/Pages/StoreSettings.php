@@ -57,7 +57,12 @@ class StoreSettings extends Page
                             'exclusive' => 'Add tax at checkout',
                         ])
                         ->required()
-                        ->live(),
+                        ->live()
+                        ->helperText(fn ($get) => match ($get('tax_mode')) {
+                            'inclusive' => 'Rp 11.100 shelf price → customer pays Rp 11.100, of which PPN Rp 1.100',
+                            'exclusive' => 'Rp 10.000 shelf price → customer pays Rp 11.100',
+                            default => null,
+                        }),
                     TextInput::make('tax_rate')
                         ->numeric()->minValue(0)->maxValue(100)->suffix('%')
                         ->required(fn ($get) => $get('tax_mode') !== 'none')

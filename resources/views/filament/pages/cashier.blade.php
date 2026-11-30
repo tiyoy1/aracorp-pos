@@ -4,6 +4,10 @@
     $products = $this->getProducts();
     $categories = $this->getCategories();
     $total = $this->getTotal();
+    $totals = $this->getTotals();
+    $taxLabel = \App\Support\Pricing::taxLabel();
+    $discountError = $this->getDiscountError();
+    $maxDiscountPercent = $this->maxDiscountPercent();
     $isCash = $paymentMethod === 'cash';
     $short = $isCash && $amountPaid !== '' && (float) $amountPaid < $total;
 @endphp
@@ -67,6 +71,13 @@
     .pos-row { display: flex; justify-content: space-between; align-items: baseline; }
     .pos-total-label { color: var(--pos-muted); font-size: 0.875rem; }
     .pos-total { font-size: 1.6rem; font-weight: 800; color: var(--pos-text); letter-spacing: -0.02em; }
+    .pos-disc { display: flex; gap: 0.5rem; align-items: center; }
+    .pos-disc .pos-seg { grid-template-columns: repeat(2, 3rem); flex-shrink: 0; }
+    .pos-disc .pos-seg button { padding: 0.45rem 0; }
+    .pos-disc .pos-paid { flex: 1; min-width: 0; padding: 0.45rem 0.75rem; font-size: 0.9rem; }
+    .pos-disc-note { font-size: 0.75rem; color: var(--pos-faint); margin-top: 0.25rem; }
+    .pos-disc-error { font-size: 0.75rem; color: #DC2626; margin-top: 0.25rem; }
+    .pos-sub { font-size: 0.85rem; color: var(--pos-text); font-weight: 600; }
     .pos-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.375rem; }
     .pos-seg button { padding: 0.55rem; border-radius: 0.6rem; border: 1.5px solid var(--pos-border); background: #fff; font-weight: 600; font-size: 0.85rem; color: #475569; cursor: pointer; }
     .pos-seg button[aria-pressed="true"] { border-color: var(--pos-accent); background: var(--pos-accent-soft); color: var(--pos-accent-strong); }
@@ -195,6 +206,51 @@
         </div>
 
         <div class="pos-foot">
+            @if(!empty($cart))
+                <div>
+                    <div class="pos-disc">
+                        <div class="pos-seg" role="group" aria-label="Discount type">
+                            <button type="button" wire:click="$set('discountType', 'amount')" aria-pressed="{{ $discountType === 'amount' ? 'true' : 'false' }}">Rp</button>
+                            <button type="button" wire:click="$set('discountType', 'percent')" aria-pressed="{{ $discountType === 'percent' ? 'true' : 'false' }}">%</button>
+                        </div>
+                        <input
+                            type="number" min="0" step="any" inputmode="decimal"
+                            wire:model.live.debounce.300ms="discountValue"
+                            placeholder="Discount"
+                            aria-label="Discount"
+                            class="pos-paid {{ $discountError ? 'short' : '' }}"
+                        />
+                    </div>
+                    @if($maxDiscountPercent !== null)
+                        <p class="pos-disc-note">Max {{ rtrim(rtrim(number_format($maxDiscountPercent, 2, '.', ''), '0'), '.') }}%</p>
+                    @endif
+                    @if($discountError)
+                        <p class="pos-disc-error" role="alert">{{ $discountError }}</p>
+                    @endif
+                </div>
+            @endif
+
+            @if($totals['discount'] > 0 || $taxLabel !== null)
+                <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    <div class="pos-row">
+                        <span class="pos-total-label">Subtotal</span>
+                        <span class="pos-sub">{{ $rp($totals['subtotal']) }}</span>
+                    </div>
+                    @if($totals['discount'] > 0)
+                        <div class="pos-row">
+                            <span class="pos-total-label">Discount</span>
+                            <span class="pos-sub">−{{ $rp($totals['discount']) }}</span>
+                        </div>
+                    @endif
+                    @if($taxLabel !== null)
+                        <div class="pos-row">
+                            <span class="pos-total-label">{{ $taxLabel }}</span>
+                            <span class="pos-sub">{{ $rp($totals['tax']) }}</span>
+                        </div>
+                    @endif
+                </div>
+            @endif
+
             <div class="pos-row">
                 <span class="pos-total-label">Total</span>
                 <span class="pos-total">{{ $rp($total) }}</span>
@@ -237,7 +293,7 @@
                 wire:click="confirmOrder"
                 wire:loading.attr="disabled"
                 wire:target="confirmOrder"
-                @disabled(empty($cart) || ($isCash && ($amountPaid === '' || $short)))
+                @disabled(empty($cart) || $discountError || ($isCash && ($amountPaid === '' || $short)))
             >
                 <span wire:loading.remove wire:target="confirmOrder">Pay {{ $total > 0 ? $rp($total) : '' }}</span>
                 <span wire:loading wire:target="confirmOrder">Processing…</span>

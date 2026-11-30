@@ -49,13 +49,20 @@ _sign = 1 if TZ_OFFSET[0] == '+' else -1
 LOCAL_TZ = timezone(_sign * timedelta(hours=int(TZ_OFFSET[1:3]), minutes=int(TZ_OFFSET[4:6])))
 LOCAL_TS = f"CONVERT_TZ(t.created_at, '+00:00', '{TZ_OFFSET}')"
 
-# Sale lines net of returns. Refunds are attributed to the original sale's date.
+# Sale lines net of returns and discount, EXCLUDING tax. Revenue = the line's share of what
+# the customer paid (ti.subtotal * total/subtotal), minus refunds (stored as paid share), minus the tax part.
+# Alias `tx` so outer queries can still join `transactions t`.
 # ponytail: sale-date attribution; switch to refund-date if cash-drawer reconciliation needs it
 NET_ITEMS = """
     SELECT ti.transaction_id, ti.product_id, ti.cost_price,
-           ti.quantity - COALESCE(r.qty, 0)    AS qty,
-           ti.subtotal - COALESCE(r.refund, 0) AS revenue
+           ti.quantity - COALESCE(r.qty, 0) AS qty,
+           CASE WHEN tx.subtotal > 0
+                THEN (ti.subtotal * tx.total_price / tx.subtotal - COALESCE(r.refund, 0))
+                     * (1 - COALESCE(tx.tax_amount / NULLIF(tx.total_price, 0), 0))
+                ELSE ti.subtotal - COALESCE(r.refund, 0)
+           END AS revenue
     FROM transaction_items ti
+    JOIN transactions tx ON tx.id = ti.transaction_id
     LEFT JOIN (
         SELECT transaction_item_id, SUM(quantity) AS qty, SUM(refund_amount) AS refund
         FROM return_items GROUP BY transaction_item_id
