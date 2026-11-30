@@ -18,7 +18,7 @@ class TransactionItemInfolist
                 TextEntry::make('quantity')
                     ->numeric(),
                 TextEntry::make('price')
-                    ->money('IDR'),
+                    ->money(),
                 TextEntry::make('created_at')
                     ->dateTime()
                     ->placeholder('-'),

@@ -17,7 +17,7 @@ class PurchaseOrderInfolist
                 TextEntry::make('status')
                     ->badge(),
                 TextEntry::make('total_cost')
-                    ->money('IDR'),
+                    ->money(),
                 TextEntry::make('created_at')
                     ->dateTime()
                     ->placeholder('-'),

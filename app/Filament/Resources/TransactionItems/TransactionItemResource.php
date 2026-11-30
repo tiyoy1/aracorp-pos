@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\TransactionItems;
 
+use App\Filament\Resources\TransactionItems\Pages\CreateTransactionItem;
+use App\Filament\Resources\TransactionItems\Pages\EditTransactionItem;
 use App\Filament\Resources\TransactionItems\Pages\ListTransactionItems;
 use App\Filament\Resources\TransactionItems\Pages\ViewTransactionItem;
 use App\Filament\Resources\TransactionItems\Schemas\TransactionItemForm;
@@ -18,9 +20,6 @@ use Illuminate\Support\Facades\Auth;
 
 class TransactionItemResource extends Resource
 {
-    // Lines are shown inside each Transaction; no separate menu entry
-    protected static bool $shouldRegisterNavigation = false;
-
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Sales';
@@ -63,7 +62,9 @@ class TransactionItemResource extends Resource
     {
         return [
             'index' => ListTransactionItems::route('/'),
+            'create' => CreateTransactionItem::route('/create'),
             'view' => ViewTransactionItem::route('/{record}'),
+            'edit' => EditTransactionItem::route('/{record}/edit'),
         ];
     }
 }

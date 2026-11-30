@@ -24,7 +24,7 @@ class PurchaseOrderItemForm
                 TextInput::make('cost_price')
                     ->required()
                     ->numeric()
-                    ->prefix('Rp'),
+                    ->prefix('$'),
                 TextInput::make('subtotal')
                     ->required()
                     ->numeric(),

@@ -82,11 +82,6 @@ def last_n_days(df, n, columns):
     return df
 
 
-def requested_days(default=14):
-    """?days= for trend charts, clamped to 1..90."""
-    return max(1, min(90, request.args.get('days', default, type=int)))
-
-
 def read(query, **params):
     return pd.read_sql(text(query), engine, params=params)
 
@@ -182,11 +177,11 @@ def today_summary():
     })
 
 
-# ── 6. Revenue line chart (last ?days=, default 14) ─
+# ── 6. Revenue line chart (last 14 days) ─────────
 @app.route('/analytics/revenue-chart', methods=['GET'])
 @require_api_key
 def revenue_chart():
-    df = _daily(requested_days())
+    df = _daily(14)
     return jsonify({'dates': df['date'].tolist(), 'values': df['revenue'].tolist()})
 
 
@@ -267,19 +262,18 @@ def profit_today():
     return jsonify({'gross_profit': round(gross_profit, 2), 'margin_percent': round(margin, 1)})
 
 
-# ── 11. Profit trend (last ?days=, default 14) ───
+# ── 11. Profit trend (last 14 days) ──────────────
 @app.route('/analytics/profit-trend', methods=['GET'])
 @require_api_key
 def profit_trend():
-    days = requested_days()
     df = read(f"""
         SELECT DATE({LOCAL_TS}) AS date, SUM(n.revenue) AS revenue, SUM(n.qty * n.cost_price) AS cogs
         FROM ({NET_ITEMS}) n
         JOIN transactions t ON t.id = n.transaction_id
         WHERE t.created_at >= :start
         GROUP BY DATE({LOCAL_TS})
-    """, start=local_day_start_utc(days - 1))
-    df = last_n_days(df, days, ['revenue', 'cogs'])
+    """, start=local_day_start_utc(13))
+    df = last_n_days(df, 14, ['revenue', 'cogs'])
     df['profit'] = (df['revenue'] - df['cogs']).round(2)
 
     return jsonify({

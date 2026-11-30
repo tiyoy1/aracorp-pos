@@ -22,7 +22,7 @@ class PurchaseOrderItemsTable
                     ->numeric()
                     ->sortable(),
                 TextColumn::make('cost_price')
-                    ->money('IDR')
+                    ->money()
                     ->sortable(),
                 TextColumn::make('subtotal')
                     ->numeric()

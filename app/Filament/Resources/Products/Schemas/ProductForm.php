@@ -16,12 +16,6 @@ class ProductForm
                     ->required()
                     ->maxLength(255),
 
-                TextInput::make('sku')
-                    ->label('SKU / Barcode')
-                    ->helperText('Scan or type the barcode. The cashier adds the product when this is scanned.')
-                    ->maxLength(64)
-                    ->unique(ignoreRecord: true),
-
                 Select::make('category')
                     ->label('Category')
                     ->options([
@@ -48,17 +42,9 @@ class ProductForm
                     ->numeric()
                     ->prefix('Rp'),
 
-                // Stock only changes through StockMovements (audit trail). On create this
-                // becomes an "Opening stock" movement; afterwards use the "Adjust stock" action.
                 TextInput::make('stock')
-                    ->label(fn (string $operation) => $operation === 'create' ? 'Opening stock' : 'Stock')
-                    ->numeric()
-                    ->integer()
-                    ->minValue(0)
-                    ->default(0)
-                    ->required(fn (string $operation) => $operation === 'create')
-                    ->disabled(fn (string $operation) => $operation !== 'create')
-                    ->helperText(fn (string $operation) => $operation === 'create' ? null : 'Use "Adjust stock" in the product list to change stock.'),
+                    ->required()
+                    ->numeric(),
             ]);
     }
 }

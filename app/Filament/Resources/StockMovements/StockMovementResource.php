@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\StockMovements;
 
 use App\Filament\Resources\StockMovements\Pages\CreateStockMovement;
+use App\Filament\Resources\StockMovements\Pages\EditStockMovement;
 use App\Filament\Resources\StockMovements\Pages\ListStockMovements;
 use App\Filament\Resources\StockMovements\Pages\ViewStockMovement;
 use App\Filament\Resources\StockMovements\Schemas\StockMovementForm;
@@ -63,6 +64,7 @@ class StockMovementResource extends Resource
             'index' => ListStockMovements::route('/'),
             'create' => CreateStockMovement::route('/create'),
             'view' => ViewStockMovement::route('/{record}'),
+            'edit' => EditStockMovement::route('/{record}/edit'),
         ];
     }
 }
