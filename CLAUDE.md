@@ -15,7 +15,7 @@ AracorpPOS: point-of-sale system. Laravel 13 + Filament 5 (admin/cashier UI, bus
 - Single test: `php artisan test --filter=StockMovementObserverTest` (or `tests/Feature/StockMovementObserverTest.php`)
 - Lint/format: `composer lint` (Pint); check only: `composer lint:check`
 - Seed roles/users: `php artisan db:seed` (`RoleSeeder`, `UserSeeder`)
-- Docker: `dockerfile` builds the Laravel app only (php artisan serve on :8000).
+- Production: `docker compose up -d --build` (app = Apache image from `dockerfile`, `analytics/Dockerfile` = gunicorn, MySQL). `docker/entrypoint.sh` caches config at boot and migrates when `RUN_MIGRATIONS=true`.
 
 ## Architecture
 
@@ -30,6 +30,5 @@ Observers throw exceptions on invalid stock/returns; callers (Filament forms, `C
 
 **UI** is Filament (`app/Filament/Resources/*`, panel config in `app/Providers/Filament/AdminPanelProvider.php`). Custom pages: `Cashier.php` (cart/checkout), `Dashboard.php` and `Analytics.php` (fetch from the Python service via `Http` with header `X-API-Key: config('services.analytics.key')`). Roles via spatie/laravel-permission: `owner`, `manager`, `cashier` (cashier-only users get restricted dashboard).
 
-**Analytics service** (`analytics/analytics.py`): Flask routes under `/analytics/*`, each guarded by `require_api_key` (compares `X-API-Key` to `ANALYTICS_API_KEY` env). DB connection from `DB_USER`/`DB_PASSWORD`/`DB_HOST`/`DB_NAME` env (MySQL via pymysql). It queries Laravel's tables by raw SQL, so schema changes in migrations must be mirrored there.
+**Analytics service** (`analytics/analytics.py`): Flask routes under `/analytics/*`, each guarded by `require_api_key` (compares `X-API-Key` to `ANALYTICS_API_KEY` env). Reads the same `.env` / `DB_*` names as Laravel; refuses to start without `ANALYTICS_API_KEY`. Laravel reaches it via `config('services.analytics.url')` (`ANALYTICS_URL`). It queries Laravel's tables by raw SQL, so schema changes in migrations must be mirrored there.
 
-Root `app.py` and `PythonController` / `/process`, `/reverse`, `/lang_detect` routes are unrelated experiments, not part of the POS.

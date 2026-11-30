@@ -1,5 +1,5 @@
 from flask import Flask, jsonify, request, abort
-from sqlalchemy import create_engine, text
+from sqlalchemy import URL, create_engine, text
 import pandas as pd
 from functools import wraps
 from dotenv import load_dotenv
@@ -23,12 +23,19 @@ def require_api_key(f):
 
 app = Flask(__name__)
 
-DB_USER = os.getenv('DB_USER', 'root')
-DB_PASSWORD = os.getenv('DB_PASSWORD', '')
-DB_HOST  = os.getenv('DB_HOST', '127.0.0.1')
-DB_NAME = os.getenv('DB_NAME', 'aracorp-pos')
+# Same variable names as Laravel's .env (found by load_dotenv walking up from here);
+# DB_USER / DB_NAME kept as fallbacks for older setups.
+db_url = URL.create(
+    'mysql+pymysql',
+    username=os.getenv('DB_USERNAME', os.getenv('DB_USER', 'root')),
+    password=os.getenv('DB_PASSWORD', ''),
+    host=os.getenv('DB_HOST', '127.0.0.1'),
+    port=int(os.getenv('DB_PORT', '3306')),
+    database=os.getenv('DB_DATABASE', os.getenv('DB_NAME', 'aracorp-pos')),
+)
 
-engine = create_engine(f'mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}/{DB_NAME}')
+# pre_ping: MySQL drops idle connections; long-running gunicorn workers would hit dead ones
+engine = create_engine(db_url, pool_pre_ping=True)
 
 #This is for Sales Summary
 @app.route('/analytics/summary', methods=['GET'])

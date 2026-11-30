@@ -35,3 +35,18 @@ and serves analytics via REST API.
 5. `cd analytics && pip install -r requirements.txt`
 6. Run Laravel: `php artisan serve`
 7. Run Python: `python analytics.py`
+
+   Both read the same `.env`; set `ANALYTICS_API_KEY` first or the analytics service refuses to start.
+
+## Production (Docker)
+1. `cp .env.example .env` and fill in `APP_KEY` (`php artisan key:generate --show`), `APP_URL`,
+   `DB_USERNAME` (not `root`), `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `ANALYTICS_API_KEY`
+2. `docker compose up -d --build` → app on port 8000; migrations run on boot
+3. Seed roles/first users once: `docker compose exec app php artisan db:seed --force`
+4. Put a TLS-terminating reverse proxy (Caddy, nginx, Cloudflare) in front of port 8000
+
+Backups (run daily from cron on the host, keep copies off the server):
+
+```sh
+docker compose exec -T mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE"' | gzip > backup-$(date +%F).sql.gz
+```

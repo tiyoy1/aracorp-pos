@@ -29,6 +29,7 @@ return [
     ],
 
     'analytics' => [
+    'url' => env('ANALYTICS_URL', 'http://localhost:5001'),
     'key' => env('ANALYTICS_API_KEY'),
     ],
 

@@ -16,8 +16,8 @@ class Dashboard extends Page  // ← extend Page, not BaseDashboard
 
     protected static ?int $navigationSort = -1; // ← keeps it at top
     protected static string|\UnitEnum|null $navigationGroup = '';
-
     public array $summary = [];
+
     public array $bestSellers = [];
     public array $dailyRevenue = [];
     public array $lowStock = [];
@@ -30,7 +30,10 @@ class Dashboard extends Page  // ← extend Page, not BaseDashboard
     public array $profitTrend = [];
     public array $profitByProduct = [];
 
-    protected string $analyticsUrl = 'http://localhost:5001';
+    protected function analyticsUrl(): string
+    {
+        return config('services.analytics.url');
+    }
 
 //     public static function canAccess(): bool
 // {
@@ -50,7 +53,7 @@ class Dashboard extends Page  // ← extend Page, not BaseDashboard
         return;
     }
 
-    $this->loadAnalytics();
+    $this->loadAnalytics(); 
 }
 
     public function loadAnalytics(): void
@@ -60,62 +63,62 @@ class Dashboard extends Page  // ← extend Page, not BaseDashboard
 
         $this->summary = Http::timeout(5)
             ->withHeaders($headers)
-            ->get("{$this->analyticsUrl}/analytics/summary")
+            ->get("{$this->analyticsUrl()}/analytics/summary")
             ->json() ?? [];
 
         $this->bestSellers = Http::timeout(5)
             ->withHeaders($headers)
-            ->get("{$this->analyticsUrl}/analytics/best-sellers")
+            ->get("{$this->analyticsUrl()}/analytics/best-sellers")
             ->json() ?? [];
 
         $this->dailyRevenue = Http::timeout(5)
             ->withHeaders($headers)
-            ->get("{$this->analyticsUrl}/analytics/daily-revenue")
+            ->get("{$this->analyticsUrl()}/analytics/daily-revenue")
             ->json() ?? [];
 
         $this->lowStock = Http::timeout(5)
             ->withHeaders($headers)
-            ->get("{$this->analyticsUrl}/analytics/low-stock")
+            ->get("{$this->analyticsUrl()}/analytics/low-stock")
             ->json() ?? [];
 
         $this->today = Http::timeout(5)
             ->withHeaders($headers)
-            ->get("{$this->analyticsUrl}/analytics/today")
+            ->get("{$this->analyticsUrl()}/analytics/today")
             ->json() ?? [];
 
         $this->revenueChart = Http::timeout(5)
             ->withHeaders($headers)
-            ->get("{$this->analyticsUrl}/analytics/revenue-chart")
+            ->get("{$this->analyticsUrl()}/analytics/revenue-chart")
             ->json() ?? [];
 
         $this->categoryChart = Http::timeout(5)
             ->withHeaders($headers)
-            ->get("{$this->analyticsUrl}/analytics/category-chart")
+            ->get("{$this->analyticsUrl()}/analytics/category-chart")
             ->json() ?? [];
 
         $this->hourlyChart = Http::timeout(5)
             ->withHeaders($headers)
-            ->get("{$this->analyticsUrl}/analytics/hourly-chart")
+            ->get("{$this->analyticsUrl()}/analytics/hourly-chart")
             ->json() ?? [];
 
         $this->profitSummary = Http::timeout(5)
             ->withHeaders($headers)
-            ->get("{$this->analyticsUrl}/analytics/profit-summary")
+            ->get("{$this->analyticsUrl()}/analytics/profit-summary")
             ->json() ?? [];
 
         $this->profitToday = Http::timeout(5)
             ->withHeaders($headers)
-            ->get("{$this->analyticsUrl}/analytics/profit-today")
+            ->get("{$this->analyticsUrl()}/analytics/profit-today")
             ->json() ?? [];
 
         $this->profitTrend = Http::timeout(5)
             ->withHeaders($headers)
-            ->get("{$this->analyticsUrl}/analytics/profit-trend")
+            ->get("{$this->analyticsUrl()}/analytics/profit-trend")
             ->json() ?? [];
 
         $this->profitByProduct = Http::timeout(5)
             ->withHeaders($headers)
-            ->get("{$this->analyticsUrl}/analytics/profit-by-product")
+            ->get("{$this->analyticsUrl()}/analytics/profit-by-product")
             ->json() ?? [];
 
     } catch (\Exception $e) {
