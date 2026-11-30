@@ -2,16 +2,20 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Resources\Shifts\ShiftResource;
 use App\Models\Product;
+use App\Models\Shift;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\User;
 use App\Support\Pricing;
 use App\Support\Settings;
 use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Support\Facades\FilamentTimezone;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -20,7 +24,7 @@ use Illuminate\Support\Str;
 
 class Cashier extends Page
 {
-    public const PAYMENT_METHODS = ['cash' => 'Cash', 'qris' => 'QRIS', 'card' => 'Card'];
+    public const PAYMENT_METHODS = Transaction::PAYMENT_METHODS;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedComputerDesktop;
 
@@ -52,12 +56,65 @@ class Cashier extends Page
     // Last completed sale, shown in the receipt modal
     public ?array $receipt = null;
 
+    // String so an empty input doesn't fail Livewire's type cast
+    public string $openingCash = '';
+
     public static function canAccess(): bool
     {
         /** @var User|null $user */
         $user = Auth::user();
 
         return $user?->hasAnyRole(['owner', 'manager', 'cashier']) ?? false;
+    }
+
+    public function getShift(): ?Shift
+    {
+        return Shift::currentFor(Auth::user());
+    }
+
+    public function openShift(): void
+    {
+        $this->validate(['openingCash' => ['required', 'numeric', 'min:0']]);
+
+        try {
+            Shift::open(Auth::user(), (float) $this->openingCash);
+        } catch (\RuntimeException $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
+
+            return;
+        }
+
+        $this->openingCash = '';
+        Notification::make()->title('Shift opened')->success()->send();
+    }
+
+    public function closeShift(float $counted, ?string $notes = null): void
+    {
+        if (! $shift = $this->getShift()) {
+            return;
+        }
+
+        $shift->close($counted, $notes);
+
+        $this->redirect(ShiftResource::getUrl('print', ['record' => $shift]));
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('closeShift')
+                ->label('Close shift')
+                ->icon('heroicon-o-lock-closed')
+                ->color('warning')
+                ->visible(fn () => $this->getShift() !== null)
+                ->modalHeading('Close shift')
+                ->modalDescription(fn () => 'Expected in drawer: Rp '.number_format($this->getShift()?->expectedCash() ?? 0, 0, ',', '.'))
+                ->form([
+                    TextInput::make('counted_cash')->label('Counted cash')->numeric()->minValue(0)->required()->prefix('Rp'),
+                    Textarea::make('notes')->rows(2),
+                ])
+                ->action(fn (array $data) => $this->closeShift((float) $data['counted_cash'], $data['notes'] ?? null)),
+        ];
     }
 
     // null = all categories
@@ -290,6 +347,12 @@ class Cashier extends Page
             return;
         }
 
+        if (! $shift = $this->getShift()) {
+            Notification::make()->title('Open a shift before selling')->danger()->send();
+
+            return;
+        }
+
         if (! array_key_exists($this->paymentMethod, self::PAYMENT_METHODS)) {
             $this->paymentMethod = 'cash';
         }
@@ -312,7 +375,7 @@ class Cashier extends Page
         try {
             $discount = $this->getDiscountAmount();
 
-            $transaction = DB::transaction(function () use ($paid, $discount) {
+            $transaction = DB::transaction(function () use ($paid, $discount, $shift) {
                 // Lock every product row involved, sorted by id to keep lock order
                 // consistent across concurrent carts (prevents deadlocks)
                 $productIds = collect($this->cart)->pluck('product_id')->sort()->values();
@@ -337,6 +400,7 @@ class Cashier extends Page
                     'payment_method' => $this->paymentMethod,
                     'amount_paid' => $paid,
                     'cashier_id' => Auth::id(),
+                    'shift_id' => $shift->id,
                 ]);
 
                 foreach ($this->cart as $item) {
@@ -366,22 +430,7 @@ class Cashier extends Page
             return;
         }
 
-        $this->receipt = [
-            'invoice' => $transaction->invoice_number,
-            'time' => $transaction->created_at->timezone(FilamentTimezone::get())->format('d M Y, H:i'),
-            'cashier' => Auth::user()?->name,
-            'items' => $transaction->transactionItems()->with('product:id,name')->get()
-                ->map(fn ($line) => ['name' => $line->product->name, 'quantity' => $line->quantity, 'price' => (float) $line->price, 'subtotal' => (float) $line->subtotal])
-                ->all(),
-            'subtotal' => (float) $transaction->subtotal,
-            'discount' => (float) $transaction->discount_amount,
-            'tax' => (float) $transaction->tax_amount,
-            'tax_label' => Pricing::taxLabel(),
-            'total' => (float) $transaction->total_price,
-            'method' => self::PAYMENT_METHODS[$transaction->payment_method],
-            'paid' => (float) $transaction->amount_paid,
-            'change' => (float) $transaction->amount_paid - (float) $transaction->total_price,
-        ];
+        $this->receipt = $transaction->receiptData();
 
         $this->cart = [];
         $this->search = '';

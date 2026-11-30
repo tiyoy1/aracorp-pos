@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\Cashier;
 use App\Models\Product;
+use App\Models\Shift;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\Settings;
@@ -28,6 +29,7 @@ class CashierCheckoutTest extends TestCase
         $this->cashier = User::factory()->create();
         $this->cashier->assignRole('cashier');
         $this->actingAs($this->cashier);
+        Shift::open($this->cashier, 0);
     }
 
     public function test_checkout_creates_transaction_and_decrements_stock(): void
@@ -262,6 +264,7 @@ class CashierCheckoutTest extends TestCase
         $manager = User::factory()->create();
         $manager->assignRole('manager');
         $this->actingAs($manager);
+        Shift::open($manager, 0);
         $product = Product::create(['name' => 'Teh', 'price' => '10000', 'stock' => 5]);
 
         $page = Livewire::test(Cashier::class)

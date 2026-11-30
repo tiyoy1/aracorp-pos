@@ -10,6 +10,7 @@
     $maxDiscountPercent = $this->maxDiscountPercent();
     $isCash = $paymentMethod === 'cash';
     $short = $isCash && $amountPaid !== '' && (float) $amountPaid < $total;
+    $shift = $this->getShift();
 @endphp
 
 <style>
@@ -93,6 +94,16 @@
     .pos-pay:hover { background: var(--pos-accent-strong); }
     .pos-pay:disabled { background: #E2E8F0; color: var(--pos-faint); cursor: not-allowed; }
 
+    .pos-shift-status { font-size: 0.8rem; color: var(--pos-muted); margin-bottom: 0.5rem; }
+    .pos-shift-card { --pos-accent: var(--primary-500); --pos-accent-strong: var(--primary-600); --pos-accent-soft: var(--primary-50);
+                      --pos-border: #E2E8F0; --pos-muted: #64748B; --pos-faint: #94A3B8; --pos-text: #0F172A;
+                      max-width: 420px; margin: 3rem auto; background: #fff; border: 1.5px solid var(--pos-border); border-radius: 1rem;
+                      padding: 1.75rem; display: flex; flex-direction: column; gap: 0.875rem; }
+    .pos-shift-card h2 { font-size: 1.15rem; font-weight: 700; color: var(--pos-text); }
+    .pos-shift-card p { font-size: 0.875rem; color: var(--pos-muted); }
+    .pos-shift-card label { font-size: 0.8rem; font-weight: 600; color: var(--pos-text); }
+    .pos-shift-card .pos-paid { margin-top: 0.25rem; }
+
     /* Tablet / phone: stack, keep the total + Pay button reachable */
     @media (max-width: 1023px) {
         .pos { grid-template-columns: 1fr; }
@@ -102,11 +113,26 @@
     }
 </style>
 
+@if(! $shift)
+<div class="pos-shift-card">
+    <h2>Open a shift to start selling</h2>
+    <p>Count the cash in the drawer and enter it below. Sales are recorded against this shift until you close it.</p>
+    <div>
+        <label for="opening-cash">Opening cash in drawer</label>
+        <input id="opening-cash" type="number" min="0" step="any" inputmode="numeric" wire:model="openingCash" wire:keydown.enter="openShift" placeholder="0" class="pos-paid" />
+    </div>
+    <button type="button" class="pos-pay" wire:click="openShift" wire:loading.attr="disabled" wire:target="openShift">
+        <span wire:loading.remove wire:target="openShift">Open shift</span>
+        <span wire:loading wire:target="openShift">Opening…</span>
+    </button>
+</div>
+@else
 <div class="pos" x-data x-on:close-modal.window="if ($event.detail?.id === 'receipt') $nextTick(() => $refs.search.focus())">
 
     {{-- Products --}}
     <div class="pos-left">
         <div>
+            <p class="pos-shift-status">Shift open since {{ $shift->opened_at->timezone(\Filament\Support\Facades\FilamentTimezone::get())->format('H:i') }} · Opening {{ $rp($shift->opening_cash) }}</p>
             <div class="pos-search-wrap">
                 <x-filament::icon icon="heroicon-o-magnifying-glass" class="pos-search-icon" />
                 <input
@@ -301,6 +327,7 @@
         </div>
     </section>
 </div>
+@endif
 
 {{-- Receipt --}}
 <x-filament::modal id="receipt" width="sm" :close-by-clicking-away="true">

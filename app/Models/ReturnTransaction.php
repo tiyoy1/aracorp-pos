@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ReturnTransaction extends Model
 {
-    protected $fillable = ['transaction_id', 'cashier_id', 'invoice_number', 'total_refund', 'reason'];
+    protected $fillable = ['transaction_id', 'cashier_id', 'invoice_number', 'total_refund', 'reason', 'shift_id'];
 
     public function transaction(): BelongsTo
     {
