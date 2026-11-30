@@ -8,12 +8,14 @@ use App\Models\ReturnItem;
 use App\Models\ReturnTransaction;
 use App\Models\StockMovement;
 use App\Models\TransactionItem;
+use App\Models\User;
 use App\Observers\PurchaseOrderItemObserver;
 use App\Observers\PurchaseOrderObserver;
 use App\Observers\ReturnItemObserver;
 use App\Observers\ReturnTransactionObserver;
 use App\Observers\StockMovementObserver;
 use App\Observers\TransactionItemObserver;
+use App\Observers\UserObserver;
 use Carbon\CarbonImmutable;
 use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Support\Facades\Date;
@@ -43,6 +45,7 @@ class AppServiceProvider extends ServiceProvider
         PurchaseOrderItem::observe(PurchaseOrderItemObserver::class);
         ReturnTransaction::observe(ReturnTransactionObserver::class);
         ReturnItem::observe(ReturnItemObserver::class);
+        User::observe(UserObserver::class);
 
         FilamentTimezone::set(config('app.display_timezone'));
     }

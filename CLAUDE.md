@@ -14,7 +14,7 @@ AracorpPOS: point-of-sale system. Laravel 13 + Filament 5 (admin/cashier UI, bus
 - Tests (clears config, runs Pint check, then tests): `composer test`
 - Single test: `php artisan test --filter=StockMovementObserverTest` (or `tests/Feature/StockMovementObserverTest.php`)
 - Lint/format: `composer lint` (Pint); check only: `composer lint:check`
-- Seed roles/users: `php artisan db:seed` (`RoleSeeder`, `UserSeeder`)
+- First owner + roles + store name: `php artisan pos:install` (demo data only: `php artisan db:seed --class=DemoSeeder`)
 - Production: `docker compose up -d --build` (app = Apache image from `dockerfile`, `analytics/Dockerfile` = gunicorn, MySQL). `docker/entrypoint.sh` caches config at boot and migrates when `RUN_MIGRATIONS=true`.
 
 ## Architecture
